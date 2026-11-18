@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { branchTiers, legendSeat, shortName } from "./board";
-import { board } from "@/prototype/fixtures";
+import { board } from "./fixtures.test-data";
 
 describe("shortName", () => {
   it("shortens to first name and last initial", () => {

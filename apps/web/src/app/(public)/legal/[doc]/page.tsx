@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
-import { PrototypeBanner } from "@/components/ui/PrototypeBanner";
 
 /**
  * Terms, privacy notice and community rules. The text here is a draft outline
@@ -45,20 +44,19 @@ export function generateStaticParams() {
   return Object.keys(DOCS).map((doc) => ({ doc }));
 }
 
-export async function generateMetadata(props: PageProps<"/prototype/legal/[doc]">): Promise<Metadata> {
+export async function generateMetadata(props: PageProps<"/legal/[doc]">): Promise<Metadata> {
   const { doc } = await props.params;
   return { title: doc in DOCS ? DOCS[doc as Doc].title : "Not found" };
 }
 
-export default async function LegalPage(props: PageProps<"/prototype/legal/[doc]">) {
+export default async function LegalPage(props: PageProps<"/legal/[doc]">) {
   const { doc } = await props.params;
   if (!(doc in DOCS)) notFound();
   const { title, sections } = DOCS[doc as Doc];
   return (
     <>
-      <PrototypeBanner />
       <main className="mx-auto w-full max-w-2xl px-5 py-6">
-        <Link href="/prototype" className="inline-block">
+        <Link href="/" className="inline-block">
           <Logo size={38} />
         </Link>
         <article className="mt-6 rounded-[1.75rem] bg-surface p-6 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5 sm:p-8">
@@ -76,7 +74,7 @@ export default async function LegalPage(props: PageProps<"/prototype/legal/[doc]
         </article>
         <nav aria-label="Legal" className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           {(Object.keys(DOCS) as Doc[]).map((d) => (
-            <Link key={d} href={`/prototype/legal/${d}`} aria-current={d === doc ? "page" : undefined} className="min-h-11 py-2 font-medium text-accent underline-offset-4 hover:underline aria-[current=page]:text-fg">
+            <Link key={d} href={`/legal/${d}`} aria-current={d === doc ? "page" : undefined} className="min-h-11 py-2 font-medium text-accent underline-offset-4 hover:underline aria-[current=page]:text-fg">
               {DOCS[d].title}
             </Link>
           ))}

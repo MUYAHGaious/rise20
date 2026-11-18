@@ -1,47 +1,145 @@
 "use client";
 
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { MemberRef, MessageOut } from "@/lib/api/types";
+import { api, errorMessage } from "@/lib/api/client";
 import { formatWhen } from "@/components/ui/layout";
-import { FlagIcon, LockIcon, SendIcon } from "@/components/ui/icons";
+import { CrossIcon, FlagIcon, LockIcon, SendIcon } from "@/components/ui/icons";
+
+type Local = MessageOut & { delivery?: "sending" | "failed" };
 
 /**
- * Board chat (PRD §13). The message list is an ARIA log so screen readers
- * announce new messages politely. In the prototype, sent messages stay local.
+ * Board chat (PRD §13). Messages are ordered by the server's sequence number.
+ * New ones arrive through the live stream (see LiveUpdates); after a dropped
+ * connection the room catches up from its last known number. A failed send can
+ * be retried without creating a duplicate.
  */
-export function ChatRoom({ channelName, me, initial, members }: { channelName: string; me: MemberRef; initial: MessageOut[]; members: number }) {
-  const [items, setItems] = useState<MessageOut[]>(initial);
+export function ChatRoom({
+  channelId,
+  channelName,
+  me,
+  initial,
+  hasMore,
+  members,
+  lastReadBefore,
+}: {
+  channelId: string;
+  channelName: string;
+  me: MemberRef;
+  initial: MessageOut[];
+  hasMore: boolean;
+  members: number;
+  lastReadBefore: number;
+}) {
+  const [items, setItems] = useState<Local[]>(initial);
+  const [more, setMore] = useState(hasMore);
   const [draft, setDraft] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [animated] = useAutoAnimate<HTMLOListElement>({ duration: 220 });
-  const unreadFrom = initial.length - 2;
+  const lastSeq = useRef(initial.at(-1)?.seq ?? 0);
+
+  const markRead = useCallback(
+    (seq: number) => {
+      if (seq > 0) void api.POST("/api/v1/channels/{channel_id}/read", { params: { path: { channel_id: channelId } }, body: { last_read_seq: seq } });
+    },
+    [channelId],
+  );
+
+  const catchUp = useCallback(async () => {
+    const { data } = await api.GET("/api/v1/channels/{channel_id}/messages", {
+      params: { path: { channel_id: channelId }, query: { after_seq: lastSeq.current, limit: 100 } },
+    });
+    if (!data || data.items.length === 0) return;
+    lastSeq.current = data.items.at(-1)?.seq ?? lastSeq.current;
+    setItems((prev) => {
+      const known = new Set(prev.map((m) => m.id));
+      return [...prev, ...data.items.filter((m) => !known.has(m.id))];
+    });
+    markRead(lastSeq.current);
+  }, [channelId, markRead]);
+
+  useEffect(() => {
+    markRead(lastSeq.current);
+    const onLive = () => void catchUp();
+    window.addEventListener("rise20:chat", onLive);
+    window.addEventListener("online", onLive);
+    return () => {
+      window.removeEventListener("rise20:chat", onLive);
+      window.removeEventListener("online", onLive);
+    };
+  }, [catchUp, markRead]);
 
   useEffect(() => {
     const el = list.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 240) el.scrollTop = el.scrollHeight;
   }, [items.length]);
+
+  async function deliver(message: Local) {
+    setItems((prev) => prev.map((m) => (m.id === message.id ? { ...m, delivery: "sending" } : m)));
+    const { data, error } = await api.POST("/api/v1/channels/{channel_id}/messages", {
+      params: { path: { channel_id: channelId } },
+      body: { client_message_id: message.client_message_id ?? message.id, body: message.body ?? "" },
+    });
+    if (error || !data) {
+      setItems((prev) => prev.map((m) => (m.id === message.id ? { ...m, delivery: "failed" } : m)));
+      setNotice(errorMessage(error, "Your message didn’t send. Check your connection and tap Retry."));
+      return;
+    }
+    lastSeq.current = Math.max(lastSeq.current, data.seq);
+    setItems((prev) => {
+      const without = prev.filter((m) => m.id !== message.id && m.id !== data.id);
+      return [...without, data].sort((x, y) => x.seq - y.seq);
+    });
+  }
 
   function send(e: React.FormEvent) {
     e.preventDefault();
     const body = draft.trim();
     if (!body) return;
-    const last = items[items.length - 1];
-    setItems((prev) => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        seq: (last?.seq ?? 0) + 1,
-        client_message_id: crypto.randomUUID(),
-        sender: me,
-        body,
-        state: "visible",
-        created_at: new Date().toISOString(),
-        edited_at: null,
-      },
-    ]);
+    const id = crypto.randomUUID();
+    const pending: Local = {
+      id,
+      seq: Number.MAX_SAFE_INTEGER,
+      client_message_id: id,
+      sender: me,
+      body,
+      state: "visible",
+      created_at: new Date().toISOString(),
+      edited_at: null,
+      delivery: "sending",
+    };
+    setItems((prev) => [...prev, pending]);
     setDraft("");
+    setNotice(null);
+    void deliver(pending);
+  }
+
+  async function loadOlder() {
+    const first = items.find((m) => !m.delivery)?.seq;
+    if (!first) return;
+    const { data } = await api.GET("/api/v1/channels/{channel_id}/messages", {
+      params: { path: { channel_id: channelId }, query: { before_seq: first, limit: 50 } },
+    });
+    if (!data) return;
+    setMore(data.has_more);
+    setItems((prev) => [...data.items, ...prev]);
+  }
+
+  async function remove(id: string) {
+    const { error } = await api.DELETE("/api/v1/messages/{message_id}", { params: { path: { message_id: id } } });
+    if (error) {
+      setNotice(errorMessage(error));
+      return;
+    }
+    setItems((prev) => prev.map((m) => (m.id === id ? { ...m, state: "deleted", body: null } : m)));
+  }
+
+  async function report(m: MessageOut) {
+    const { error } = await api.POST("/api/v1/messages/{message_id}/report", { params: { path: { message_id: m.id } }, body: { category: "other", details: null } });
+    setNotice(error ? errorMessage(error) : `Thanks. A moderator will review the message from ${m.sender.display_name}.`);
   }
 
   return (
@@ -67,12 +165,19 @@ export function ChatRoom({ channelName, me, initial, members }: { channelName: s
         tabIndex={0}
         className="flex-1 overflow-y-auto rounded-[1.5rem] bg-surface p-4 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5 [overflow-anchor:auto]"
       >
+        {more ? (
+          <button type="button" onClick={loadOlder} className="mx-auto mb-3 block min-h-11 rounded-full px-4 text-sm font-semibold text-accent hover:bg-ink">
+            Show earlier messages
+          </button>
+        ) : null}
+        {items.length === 0 ? <p className="py-10 text-center text-muted">No messages yet. Say hello to your board.</p> : null}
         <ol ref={animated} className="space-y-4">
           {items.map((m, i) => {
             const mine = m.sender.member_id === me.member_id;
+            const firstUnread = !mine && m.seq > lastReadBefore && (i === 0 || (items[i - 1]?.seq ?? 0) <= lastReadBefore);
             return (
               <li key={m.id}>
-                {i === unreadFrom ? (
+                {firstUnread ? (
                   <p className="my-3 flex items-center gap-3 text-xs font-semibold text-accent">
                     <span className="h-px flex-1 bg-gold/60" aria-hidden="true" />
                     New messages
@@ -90,21 +195,33 @@ export function ChatRoom({ channelName, me, initial, members }: { channelName: s
                     {m.state === "visible" ? (
                       <p className="break-words whitespace-pre-wrap">{m.body}</p>
                     ) : (
-                      <p className={`text-sm italic ${mine ? "text-white/75" : "text-muted"}`}>This message was deleted.</p>
+                      <p className={`text-sm italic ${mine ? "text-white/75" : "text-muted"}`}>{m.state === "hidden" ? "Hidden by a moderator." : "This message was deleted."}</p>
                     )}
                     <p className={`mt-1 text-xs ${mine ? "text-white/75" : "text-muted"}`}>
-                      <time dateTime={m.created_at}>{formatWhen(m.created_at)}</time>
-                      {m.edited_at ? ", edited" : ""}
+                      {m.delivery === "sending" ? (
+                        "Sending…"
+                      ) : m.delivery === "failed" ? (
+                        <button type="button" onClick={() => void deliver(m)} className="font-semibold underline">
+                          Not sent. Retry
+                        </button>
+                      ) : (
+                        <>
+                          <time dateTime={m.created_at}>{formatWhen(m.created_at)}</time>
+                          {m.edited_at ? ", edited" : ""}
+                        </>
+                      )}
                     </p>
                   </div>
-                  {!mine && m.state === "visible" ? (
-                    <button
-                      type="button"
-                      className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-ink hover:text-fg"
-                      aria-label={`Report message from ${m.sender.display_name}`}
-                    >
-                      <FlagIcon size={18} />
-                    </button>
+                  {m.state === "visible" && !m.delivery ? (
+                    mine ? (
+                      <button type="button" onClick={() => void remove(m.id)} className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-ink hover:text-fg" aria-label="Delete your message">
+                        <CrossIcon size={16} />
+                      </button>
+                    ) : (
+                      <button type="button" onClick={() => void report(m)} className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-ink hover:text-fg" aria-label={`Report message from ${m.sender.display_name}`}>
+                        <FlagIcon size={18} />
+                      </button>
+                    )
                   ) : null}
                 </article>
               </li>
@@ -112,6 +229,12 @@ export function ChatRoom({ channelName, me, initial, members }: { channelName: s
           })}
         </ol>
       </div>
+
+      {notice ? (
+        <p role="status" className="mt-2 text-sm font-medium text-muted">
+          {notice}
+        </p>
+      ) : null}
 
       <form onSubmit={send} className="mt-3 flex items-end gap-2 rounded-[1.75rem] bg-surface p-2 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/10">
         <label htmlFor="chat-draft" className="sr-only">

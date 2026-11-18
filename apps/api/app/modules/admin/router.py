@@ -811,6 +811,7 @@ def _report_row(db: Session, r: Report) -> a.AdminReportRow:
         reporter=member_ref(users[r.reporter_user_id]),
         target_type=r.target_type,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
         target_member=_ref(users, r.target_user_id),
+        target_message_id=r.target_message_id,
         target_message_excerpt=excerpt,
         category=r.category,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
         details=r.details,

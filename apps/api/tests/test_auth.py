@@ -335,6 +335,24 @@ def test_one_account_per_device(api: Api) -> None:
     assert third.json()["error"]["code"] == "device_has_account"
 
 
+def test_two_unconfirmed_sign_ups_on_one_device_cannot_both_be_confirmed(api: Api) -> None:
+    fresh_device(api)
+    first = new_identity() | {"invitation_token": new_invitation(api)}
+    second = new_identity() | {"invitation_token": new_invitation(api)}
+    assert api.client.post("/api/v1/auth/register", json=first).status_code == 202
+    assert api.client.post("/api/v1/auth/register", json=second).status_code == 202
+
+    ok = api.client.post(
+        "/api/v1/auth/verify-email", json={"token": api.link_token(first["email"])}
+    )
+    assert ok.status_code == 200
+    refused = api.client.post(
+        "/api/v1/auth/verify-email", json={"token": api.link_token(second["email"])}
+    )
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "device_has_account"
+
+
 def test_sign_in_from_a_new_device_raises_an_alert(api: Api) -> None:
     body = register_and_verify(api)
     sign_in(api, body)

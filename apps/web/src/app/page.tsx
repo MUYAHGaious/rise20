@@ -3,7 +3,6 @@ import Link from "next/link";
 import { BoardArt } from "@/components/brand/BoardArt";
 import { Emblem, type EmblemName } from "@/components/brand/Emblem";
 import { Logo } from "@/components/brand/Logo";
-import { PrototypeBanner } from "@/components/ui/PrototypeBanner";
 import { LocaleSwitch } from "@/components/ui/LocaleSwitch";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { BoardIcon, ChatIcon, ShieldIcon } from "@/components/ui/icons";
@@ -32,14 +31,13 @@ export default async function WelcomePage() {
   const tc = await getTranslations("common");
   return (
     <>
-      <PrototypeBanner />
       <main className="mx-auto w-full max-w-6xl px-5 pt-5 pb-10 lg:px-8 lg:pt-8">
         <header className="flex items-center justify-between">
           <Logo size={40} />
           <div className="flex items-center gap-2">
             <LocaleSwitch />
             <ThemeToggle labels={{ toDark: tc("themeToDark"), toLight: tc("themeToLight") }} />
-            <Link href="/prototype/sign-in" className="hidden min-h-11 items-center rounded-full px-4 font-semibold text-fg hover:bg-ink sm:inline-flex">
+            <Link href="/sign-in" className="hidden min-h-11 items-center rounded-full px-4 font-semibold text-fg hover:bg-ink sm:inline-flex">
               {t("signIn")}
             </Link>
           </div>
@@ -55,10 +53,10 @@ export default async function WelcomePage() {
               {t("lead")}
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Link href="/prototype/register" className="inline-flex min-h-12 items-center justify-center rounded-full bg-gold px-7 py-3.5 font-semibold text-on-gold hover:bg-gold-soft">
+              <Link href="/register" className="inline-flex min-h-12 items-center justify-center rounded-full bg-gold px-7 py-3.5 font-semibold text-on-gold hover:bg-gold-soft">
                 {t("create")}
               </Link>
-              <Link href="/prototype/sign-in" className="inline-flex min-h-12 items-center justify-center rounded-full bg-white/10 px-7 py-3.5 font-semibold text-white ring-1 ring-white/25 hover:bg-white/15">
+              <Link href="/sign-in" className="inline-flex min-h-12 items-center justify-center rounded-full bg-white/10 px-7 py-3.5 font-semibold text-white ring-1 ring-white/25 hover:bg-white/15">
                 {t("haveAccount")}
               </Link>
             </div>
@@ -94,16 +92,16 @@ export default async function WelcomePage() {
         </section>
 
         <footer className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
-          <Link href="/prototype/legal/terms" className="underline-offset-4 hover:text-fg hover:underline">
+          <Link href="/legal/terms" className="underline-offset-4 hover:text-fg hover:underline">
             {t("terms")}
           </Link>
-          <Link href="/prototype/legal/privacy" className="underline-offset-4 hover:text-fg hover:underline">
+          <Link href="/legal/privacy" className="underline-offset-4 hover:text-fg hover:underline">
             {t("privacy")}
           </Link>
-          <Link href="/prototype/legal/rules" className="underline-offset-4 hover:text-fg hover:underline">
+          <Link href="/legal/rules" className="underline-offset-4 hover:text-fg hover:underline">
             {t("rules")}
           </Link>
-          <Link href="/prototype/support" className="underline-offset-4 hover:text-fg hover:underline">
+          <Link href="/support" className="underline-offset-4 hover:text-fg hover:underline">
             {t("support")}
           </Link>
         </footer>

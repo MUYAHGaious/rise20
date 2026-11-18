@@ -1,18 +1,19 @@
 import { AppShell } from "@/components/nav/AppShell";
-import { PrototypeBanner } from "@/components/ui/PrototypeBanner";
-import { dashboard } from "@/prototype/fixtures";
+import { LiveUpdates } from "@/components/live/LiveUpdates";
+import { isStaff, requireMember } from "@/lib/api/server";
 
-export default function MemberPrototypeLayout({ children }: LayoutProps<"/prototype">) {
+export default async function MemberLayout({ children }: LayoutProps<"/">) {
+  const { api, me } = await requireMember();
+  const { data: summary } = await api.GET("/api/v1/dashboard/summary");
   return (
-    <>
-      <PrototypeBanner />
-      <AppShell
-        base="/prototype"
-        badges={{ chat: dashboard.unread_chat, notifications: dashboard.unread_notifications }}
-        member={{ name: dashboard.display_name, initials: dashboard.initials }}
-      >
-        {children}
-      </AppShell>
-    </>
+    <AppShell
+      base=""
+      badges={{ chat: summary?.unread_chat ?? 0, notifications: summary?.unread_notifications ?? 0 }}
+      member={{ name: me.display_name, initials: me.initials }}
+      staff={isStaff(me.role)}
+    >
+      <LiveUpdates />
+      {children}
+    </AppShell>
   );
 }

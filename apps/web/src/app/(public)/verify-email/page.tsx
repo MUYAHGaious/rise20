@@ -1,39 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthFrame } from "@/components/auth/AuthFrame";
-import { Emblem } from "@/components/brand/Emblem";
-import { buttonPrimary, buttonSecondary } from "@/components/ui/layout";
+import { VerifyEmail } from "@/components/auth/AuthForms";
 
-export const metadata: Metadata = { title: "Email confirmed" };
+export const metadata: Metadata = { title: "Confirm your email" };
 
-export default function VerifyEmailPage() {
+export default async function VerifyEmailPage(props: PageProps<"/verify-email">) {
+  const params = await props.searchParams;
+  const token = typeof params.token === "string" ? params.token : null;
   return (
     <AuthFrame
-      title="Email confirmed"
-      intro="Your account is ready."
-      panelTitle="You’re in."
-      panelText="Sign in to see your dashboard and your journey."
+      title="Confirm your email"
+      intro="One moment while we check your link."
+      panelTitle="Almost there."
+      panelText="Once your email is confirmed you can sign in."
       footer={
-        <>
-          Link expired?{" "}
-          <Link href="/prototype/forgot-password" className="font-semibold text-accent underline-offset-4 hover:underline">
-            Send a new one
-          </Link>
-        </>
+        <Link href="/sign-in" className="font-semibold text-accent underline-offset-4 hover:underline">
+          Back to sign in
+        </Link>
       }
     >
-      <div className="flex flex-col items-center gap-4 rounded-2xl bg-ink p-6 text-center">
-        <Emblem name="confirmed" size={72} />
-        <p className="text-muted">Thanks for confirming your address. You can sign in now.</p>
-        <div className="flex w-full flex-col gap-3">
-          <Link href="/prototype/sign-in" className={buttonPrimary}>
-            Sign in
-          </Link>
-          <Link href="/prototype" className={buttonSecondary}>
-            Back to welcome
-          </Link>
-        </div>
-      </div>
+      <VerifyEmail token={token} />
     </AuthFrame>
   );
 }

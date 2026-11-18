@@ -2014,6 +2014,8 @@ export interface components {
              */
             target_type: "message" | "user";
             target_member: components["schemas"]["MemberRef"] | null;
+            /** Target Message Id */
+            target_message_id: string | null;
             /** Target Message Excerpt */
             target_message_excerpt: string | null;
             /**
@@ -2094,12 +2096,12 @@ export interface components {
              * Send Email
              * @default false
              */
-            send_email: boolean;
+            send_email?: boolean;
             /**
              * Publish
              * @default true
              */
-            publish: boolean;
+            publish?: boolean;
         };
         /** AnnouncementOut */
         AnnouncementOut: {
@@ -2250,7 +2252,7 @@ export interface components {
              * Reason
              * @default null
              */
-            reason: string | null;
+            reason?: string | null;
         };
         /** ClosureRequestOut */
         ClosureRequestOut: {
@@ -2486,12 +2488,12 @@ export interface components {
              * Name
              * @default null
              */
-            name: string | null;
+            name?: string | null;
             /**
              * Status
              * @default null
              */
-            status: ("draft" | "active" | "archived") | null;
+            status?: ("draft" | "active" | "archived") | null;
             /** Reason */
             reason: string;
         };
@@ -2728,18 +2730,18 @@ export interface components {
              * Phone
              * @default null
              */
-            phone: string | null;
+            phone?: string | null;
             /**
              * Whatsapp Url
              * @default null
              * @example https://wa.me/237670000000
              */
-            whatsapp_url: string | null;
+            whatsapp_url?: string | null;
             /**
              * Email
              * @default null
              */
-            email: string | null;
+            email?: string | null;
         };
         /** MemberLevelChange */
         MemberLevelChange: {
@@ -2863,7 +2865,7 @@ export interface components {
              * Details
              * @default null
              */
-            details: string | null;
+            details?: string | null;
         };
         /** ModerationActionCreate */
         ModerationActionCreate: {
@@ -2876,17 +2878,17 @@ export interface components {
              * Target Member Id
              * @default null
              */
-            target_member_id: string | null;
+            target_member_id?: string | null;
             /**
              * Target Message Id
              * @default null
              */
-            target_message_id: string | null;
+            target_message_id?: string | null;
             /**
              * Report Id
              * @default null
              */
-            report_id: string | null;
+            report_id?: string | null;
             /** Reason */
             reason: string;
             /**
@@ -2894,7 +2896,7 @@ export interface components {
              * @description For temporary restrictions.
              * @default null
              */
-            expires_at: string | null;
+            expires_at?: string | null;
         };
         /** ModerationActionOut */
         ModerationActionOut: {
@@ -3037,7 +3039,7 @@ export interface components {
              * @description Required for `assign`.
              * @default null
              */
-            member_id: string | null;
+            member_id?: string | null;
             /** Reason */
             reason: string;
         };
@@ -3052,7 +3054,7 @@ export interface components {
              * Note
              * @default null
              */
-            note: string | null;
+            note?: string | null;
         };
         /** ProposalOut */
         ProposalOut: {
@@ -3123,7 +3125,7 @@ export interface components {
              * @description Required while sign-up is invitation-only (the default). Used up when this form is submitted.
              * @default null
              */
-            invitation_token: string | null;
+            invitation_token?: string | null;
         };
         /**
          * ReorganisationDemo
@@ -3160,7 +3162,7 @@ export interface components {
              * Details
              * @default null
              */
-            details: string | null;
+            details?: string | null;
         };
         /** ReportOut */
         ReportOut: {
@@ -3230,17 +3232,17 @@ export interface components {
              * Name
              * @default null
              */
-            name: string | null;
+            name?: string | null;
             /**
              * Description
              * @default null
              */
-            description: string | null;
+            description?: string | null;
             /**
              * Active
              * @default null
              */
-            active: boolean | null;
+            active?: boolean | null;
             /** Reason */
             reason: string;
         };
@@ -3392,7 +3394,7 @@ export interface components {
              * @description Required when declining.
              * @default null
              */
-            reason: string | null;
+            reason?: string | null;
         };
         /** StatusReviewOut */
         StatusReviewOut: {
@@ -3445,7 +3447,7 @@ export interface components {
              * @description Required when not signed in; ignored when signed in.
              * @default null
              */
-            contact_email: string | null;
+            contact_email?: string | null;
         };
         /** SupportRequestList */
         SupportRequestList: {
@@ -3490,7 +3492,7 @@ export interface components {
              * Resolution Note
              * @default null
              */
-            resolution_note: string | null;
+            resolution_note?: string | null;
         };
         /** UpdateNotificationPreferences */
         UpdateNotificationPreferences: {
@@ -3503,27 +3505,27 @@ export interface components {
              * Phone
              * @default null
              */
-            phone: ("private" | "group" | "members") | null;
+            phone?: ("private" | "group" | "members") | null;
             /**
              * Whatsapp
              * @default null
              */
-            whatsapp: ("private" | "group" | "members") | null;
+            whatsapp?: ("private" | "group" | "members") | null;
             /**
              * Email
              * @default null
              */
-            email: ("private" | "group" | "members") | null;
+            email?: ("private" | "group" | "members") | null;
             /**
              * Country
              * @default null
              */
-            country: ("private" | "group" | "members") | null;
+            country?: ("private" | "group" | "members") | null;
             /**
              * Directory Listed
              * @default null
              */
-            directory_listed: boolean | null;
+            directory_listed?: boolean | null;
         };
         /**
          * UpdateProfileRequest
@@ -3534,27 +3536,27 @@ export interface components {
              * Display Name
              * @default null
              */
-            display_name: string | null;
+            display_name?: string | null;
             /**
              * Country
              * @default null
              */
-            country: string | null;
+            country?: string | null;
             /**
              * Phone
              * @default null
              */
-            phone: string | null;
+            phone?: string | null;
             /**
              * Whatsapp
              * @default null
              */
-            whatsapp: string | null;
+            whatsapp?: string | null;
             /**
              * Locale
              * @default null
              */
-            locale: ("en" | "fr") | null;
+            locale?: ("en" | "fr") | null;
         };
         /** VerifyEmailRequest */
         VerifyEmailRequest: {

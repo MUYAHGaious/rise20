@@ -2,7 +2,11 @@
 
 import { motion } from "motion/react";
 import { useEffect, useId, useRef } from "react";
+import type { components } from "@/lib/api/schema";
 import type { MemberCard } from "@/lib/api/types";
+import { MemberActions } from "./MemberActions";
+
+type ReviewType = components["schemas"]["ReviewType"];
 import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
 import { CrossIcon, LockIcon, MailIcon, MessageIcon, PhoneIcon } from "@/components/ui/icons";
 
@@ -11,7 +15,19 @@ import { CrossIcon, LockIcon, MailIcon, MessageIcon, PhoneIcon } from "@/compone
  * focus and Escape closes it. Below 600 px it sits at the bottom of the screen
  * like a sheet; above, it is a centred window.
  */
-export function MemberCardDialog({ card, onClose }: { card: MemberCard | null; onClose: () => void }) {
+export function MemberCardDialog({
+  card,
+  onClose,
+  viewerId,
+  reviewTypes = [],
+  canOpenReviews = false,
+}: {
+  card: MemberCard | null;
+  onClose: () => void;
+  viewerId?: string;
+  reviewTypes?: ReviewType[];
+  canOpenReviews?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -109,6 +125,13 @@ export function MemberCardDialog({ card, onClose }: { card: MemberCard | null; o
               <LockIcon /> {card.display_name.split(" ")[0]} hasn’t shared contact details with you.
             </p>
           )}
+          <MemberActions
+            memberId={card.member_id}
+            name={card.display_name.split(" ")[0] ?? card.display_name}
+            isSelf={card.member_id === viewerId}
+            reviewTypes={reviewTypes}
+            canOpenReviews={canOpenReviews}
+          />
         </motion.div>
       ) : null}
     </dialog>

@@ -5,7 +5,8 @@ import { MotionConfig, motion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, CrossIcon, MoreIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, CrossIcon, MoreIcon, ShieldIcon } from "@/components/ui/icons";
+import { SignOutButton } from "./SignOutButton";
 import { navItems, type NavItem } from "./nav-items";
 import { Logo } from "@/components/brand/Logo";
 import { LocaleSwitch } from "@/components/ui/LocaleSwitch";
@@ -62,11 +63,14 @@ export function AppShell({
   base,
   badges,
   member,
+  staff = false,
   children,
 }: {
   base: string;
   badges: Badges;
   member: { name: string; initials: string };
+  /** Moderators and administrators also see a link to the admin console. */
+  staff?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -146,6 +150,17 @@ export function AppShell({
             );
           })}
         </ul>
+        {staff ? (
+          <Link
+            href="/admin"
+            title={collapsed ? "Admin console" : undefined}
+            aria-label={collapsed ? "Admin console" : undefined}
+            className={`mt-4 flex min-h-12 items-center gap-3 rounded-full border border-dashed border-line-strong px-4 text-[15px] font-medium text-fg hover:bg-ink ${collapsed ? "justify-center px-0" : ""}`}
+          >
+            <ShieldIcon />
+            {collapsed ? null : "Admin console"}
+          </Link>
+        ) : null}
         <div className={`mt-auto mb-3 flex items-center gap-2 ${collapsed ? "flex-col" : "px-1"}`}>
           {collapsed ? null : <LocaleSwitch />}
           <ThemeToggle labels={themeLabels} />
@@ -154,7 +169,8 @@ export function AppShell({
           <span className="gold-card grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold shadow-none" aria-hidden="true">
             {member.initials}
           </span>
-          {collapsed ? <span className="sr-only">{member.name}</span> : <span className="truncate pr-3 text-sm font-medium">{member.name}</span>}
+          {collapsed ? <span className="sr-only">{member.name}</span> : <span className="min-w-0 flex-1 truncate text-sm font-medium">{member.name}</span>}
+          <SignOutButton compact />
         </div>
       </nav>
 
@@ -246,6 +262,16 @@ export function AppShell({
             </button>
           </div>
           <ul className="grid gap-1.5">
+            {staff ? (
+              <li>
+                <Link href="/admin" className="flex min-h-14 items-center gap-4 rounded-2xl px-3 font-medium hover:bg-ink/50">
+                  <span className="grid size-10 place-items-center rounded-full bg-ink/60 text-accent">
+                    <ShieldIcon />
+                  </span>
+                  Admin console
+                </Link>
+              </li>
+            ) : null}
             {secondary.map((item) => (
               <li key={item.href}>
                 <Link
@@ -261,6 +287,7 @@ export function AppShell({
               </li>
             ))}
           </ul>
+          <SignOutButton className="mt-3 w-full justify-center border border-line" />
         </div>
       </dialog>
     </div>

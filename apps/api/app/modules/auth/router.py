@@ -151,6 +151,24 @@ def _device_taken(db: Db, marker: str | None, *, except_user: uuid.UUID | None) 
     return db.execute(stmt.limit(1)).first() is not None
 
 
+def _device_used_by_other(db: Db, user_id: uuid.UUID) -> bool:
+    """True if a browser this account signed up from already holds another confirmed account."""
+    mine = select(SignupDevice.device_hash).where(
+        SignupDevice.user_id == user_id, SignupDevice.released_at.is_(None)
+    )
+    stmt = (
+        select(SignupDevice.user_id)
+        .join(User, User.id == SignupDevice.user_id)
+        .where(
+            SignupDevice.device_hash.in_(mine),
+            SignupDevice.user_id != user_id,
+            SignupDevice.released_at.is_(None),
+            User.account_status != "pending_verification",
+        )
+    )
+    return db.execute(stmt.limit(1)).first() is not None
+
+
 def _set_device(response: Response, marker: str) -> None:
     response.set_cookie(
         DEVICE_COOKIE,
@@ -374,6 +392,16 @@ def verify_email(body: VerifyEmailRequest, request: Request, db: Db) -> Message:
                 code="phone_taken",
             )
         contact.phone_lookup = lookup
+    # Several unconfirmed sign-ups from one browser: only the first one confirmed counts.
+    if _flag(db, "registration.one_account_per_device", True) and _device_used_by_other(
+        db, user.id
+    ):
+        raise ApiError(
+            403,
+            "An account was already created on this device. Only one account is allowed per device. "
+            "If you think this is wrong, contact support.",
+            code="device_has_account",
+        )
     token.used_at = now()
     user.email_verified_at = now()
     if user.account_status == "pending_verification":

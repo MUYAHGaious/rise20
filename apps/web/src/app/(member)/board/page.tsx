@@ -1,20 +1,53 @@
 import type { Metadata } from "next";
-import { LiveBoardDemo } from "@/components/board/LiveBoardDemo";
+import Link from "next/link";
+import { Board } from "@/components/board/Board";
+import { ReviewQueue } from "@/components/board/ReviewQueue";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { buttonSecondary } from "@/components/ui/layout";
 import type { MemberCard } from "@/lib/api/types";
-import { board, memberCard } from "@/prototype/fixtures";
+import { isStaff, requireMember } from "@/lib/api/server";
 
 export const metadata: Metadata = { title: "My Board" };
 
-export default function BoardPage() {
-  const cards: Partial<Record<number, MemberCard>> = {};
-  for (const seat of board.seats) {
-    const card = memberCard(seat.index);
-    if (card) cards[seat.index] = card;
+export default async function BoardPage() {
+  const { api, me } = await requireMember();
+  const [{ data: board }, { data: reviews }, { data: types }] = await Promise.all([
+    api.GET("/api/v1/groups/current"),
+    api.GET("/api/v1/status-reviews", { params: { query: { status: "pending", limit: 50 } } }),
+    api.GET("/api/v1/review-types"),
+  ]);
+  if (!board) {
+    return (
+      <>
+        <h1 className="sr-only">My Board</h1>
+        <EmptyState
+          emblem="genesis"
+          title="You’re not on a board yet"
+          text="The RISE 20 team places members on boards. You’ll get a notification as soon as you have a position."
+          action={
+            <Link href="/support" className={buttonSecondary}>
+              Contact support
+            </Link>
+          }
+        />
+      </>
+    );
   }
+  const occupants = board.seats.flatMap((s) => (s.occupant ? [{ index: s.index, id: s.occupant.member_id }] : []));
+  const cards: Partial<Record<number, MemberCard>> = {};
+  const loaded = await Promise.all(
+    occupants.map((o) => api.GET("/api/v1/members/{member_id}/public-profile", { params: { path: { member_id: o.id } } })),
+  );
+  occupants.forEach((o, i) => {
+    const card = loaded[i]?.data;
+    if (card) cards[o.index] = card;
+  });
+  const canReview = (reviews?.items.length ?? 0) > 0;
   return (
     <>
       <h1 className="sr-only">My Board</h1>
-      <LiveBoardDemo board={board} cards={cards} chatHref="/prototype/chat" />
+      <Board board={board} cards={cards} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={isStaff(me.role)} />
+      {canReview && reviews ? <ReviewQueue items={reviews.items} /> : null}
     </>
   );
 }

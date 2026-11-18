@@ -3,7 +3,10 @@
 import NumberFlow from "@number-flow/react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import type { components } from "@/lib/api/schema";
 import type { BoardView, MemberCard, SeatStatus, SeatView } from "@/lib/api/types";
+
+type ReviewTypeOut = components["schemas"]["ReviewType"];
 import { ROLE_LABEL, STATUS_LABEL, branchTiers, legendSeat, shortName } from "@/lib/board";
 import { SeatCircle } from "./SeatCircle";
 import { MemberCardDialog } from "@/components/member-card/MemberCardDialog";
@@ -18,6 +21,8 @@ type Props = {
   chatHref: string;
   /** Latest live update, announced politely to screen readers and shown above the board. */
   announcement?: string | null;
+  reviewTypes?: ReviewTypeOut[];
+  canOpenReviews?: boolean;
 };
 
 /* Each branch draws three tier rows of fixed height, with a gap between rows
@@ -137,7 +142,7 @@ function sampleSeat(status: SeatStatus): SeatView {
   };
 }
 
-export function Board({ board, cards, chatHref, announcement = null }: Props) {
+export function Board({ board, cards, chatHref, announcement = null, reviewTypes = [], canOpenReviews = false }: Props) {
   const [view, setView] = useState<"tree" | "list">("tree");
   const [card, setCard] = useState<MemberCard | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -331,6 +336,9 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
 
       <MemberCardDialog
         card={card}
+        viewerId={mine?.occupant?.member_id}
+        reviewTypes={reviewTypes}
+        canOpenReviews={canOpenReviews}
         onClose={() => {
           setCard(null);
           opener.current?.focus();

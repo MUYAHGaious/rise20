@@ -4277,6 +4277,12 @@ components:
           anyOf:
           - $ref: '#/components/schemas/MemberRef'
           - type: 'null'
+        target_message_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          title: Target Message Id
         target_message_excerpt:
           anyOf:
           - type: string
@@ -4327,6 +4333,7 @@ components:
       - reporter
       - target_type
       - target_member
+      - target_message_id
       - target_message_excerpt
       - category
       - details

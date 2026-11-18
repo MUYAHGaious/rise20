@@ -1,0 +1,160 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, REASON } from "@/components/admin/ActionForm";
+import { AdminHeader, Panel, Pill, when } from "@/components/admin/ui";
+import { isAdmin, requireStaff } from "@/lib/api/server";
+
+export const metadata: Metadata = { title: "Member" };
+
+const LEVELS = ["GENESIS", "IGNITE", "ASCEND", "SUMMIT", "APEX"];
+
+export default async function MemberDetailPage(props: PageProps<"/admin/members/[id]">) {
+  const { id } = await props.params;
+  const { api, me } = await requireStaff();
+  const { data: m } = await api.GET("/api/v1/admin/members/{member_id}", { params: { path: { member_id: id } } });
+  if (!m) notFound();
+  const admin = isAdmin(me.role);
+  const superAdmin = me.role === "super_administrator";
+  const self = m.id === me.id;
+  return (
+    <>
+      <Link href="/admin/members" className="mb-3 inline-flex min-h-11 items-center text-sm font-semibold text-accent underline-offset-4 hover:underline">
+        ← All members
+      </Link>
+      <AdminHeader title={m.display_name} intro={`@${m.username} · ${m.email} · ${m.country}`} action={<Pill tone={m.account_status === "active" ? "good" : m.account_status === "suspended" ? "bad" : "neutral"}>{m.account_status.replace("_", " ")}</Pill>} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Membership">
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="text-muted">Role</dt>
+              <dd className="font-semibold">{m.role.replace("_", " ")}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Level</dt>
+              <dd className="font-semibold">{m.level?.display_name ?? "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Board</dt>
+              <dd className="font-semibold">{m.group ? `${m.group.name}, seat ${m.seat_index}` : "Not seated"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Email confirmed</dt>
+              <dd className="font-semibold">{m.email_verified ? "Yes" : "No"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Open reports about them</dt>
+              <dd className="font-semibold">{m.open_reports_about}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Joined</dt>
+              <dd className="font-semibold">{when(m.created_at)}</dd>
+            </div>
+          </dl>
+        </Panel>
+
+        <Panel title="History">
+          {m.recent_status_events.length > 0 ? (
+            <ul className="grid gap-2 text-sm">
+              {m.recent_status_events.map((e, i) => (
+                <li key={i} className="rounded-xl bg-ink px-3 py-2">
+                  <span className="font-mono text-xs">{e.event_type}</span>
+                  {e.new_status ? <span> → {e.new_status}</span> : null}
+                  <span className="block text-muted">
+                    {e.actor?.display_name ?? "System"} · {when(e.created_at)}
+                    {e.reason ? ` · ${e.reason}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted">No changes recorded yet.</p>
+          )}
+        </Panel>
+
+        {admin && !self && (m.account_status === "active" || m.account_status === "suspended") ? (
+          <Panel title={m.account_status === "active" ? "Suspend account" : "Reactivate account"}>
+            <ActionForm
+              path={`/api/v1/admin/members/${m.id}/status`}
+              extra={{ status: m.account_status === "active" ? "suspended" : "active" }}
+              fields={[REASON]}
+              submitLabel={m.account_status === "active" ? "Suspend" : "Reactivate"}
+              tone={m.account_status === "active" ? "danger" : "primary"}
+              done="Saved. The member has been told."
+            />
+          </Panel>
+        ) : null}
+
+        {admin && !self ? (
+          <Panel title="Change level">
+            <ActionForm
+              path={`/api/v1/admin/members/${m.id}/level`}
+              fields={[{ name: "level_code", label: "New level", type: "select", options: LEVELS.map((l) => ({ value: l, label: l })), defaultValue: m.level?.code }, REASON]}
+              submitLabel="Change level"
+              done="Level changed. The member has been told."
+            />
+          </Panel>
+        ) : null}
+
+        {admin && !self ? (
+          <Panel title="Device appeal">
+            <p className="mb-3 text-sm text-muted">
+              One account is allowed per device. If someone who shares this member’s phone (for example a family member) needs their own account, release this member’s device so one more account can be created from it.
+            </p>
+            <ActionForm path={`/api/v1/admin/members/${m.id}/release-device`} fields={[REASON]} submitLabel="Release device" tone="quiet" done="Released. One more account can now be created from that device." />
+          </Panel>
+        ) : null}
+
+        {superAdmin && !self ? (
+          <Panel title="Staff access">
+            <ActionForm
+              path={`/api/v1/admin/members/${m.id}/role`}
+              fields={[
+                {
+                  name: "role",
+                  label: "Access",
+                  type: "select",
+                  defaultValue: m.role,
+                  options: [
+                    { value: "member", label: "Member" },
+                    { value: "moderator", label: "Moderator" },
+                    { value: "administrator", label: "Administrator" },
+                    { value: "super_administrator", label: "Super administrator" },
+                  ],
+                },
+                REASON,
+              ]}
+              submitLabel="Change access"
+              done="Access changed. It applies from their next sign-in."
+            />
+          </Panel>
+        ) : null}
+
+        {!self && m.account_status === "active" ? (
+          <Panel title="Moderation">
+            <ActionForm
+              path="/api/v1/admin/moderation-actions"
+              extra={{ target_member_id: m.id }}
+              fields={[
+                {
+                  name: "action",
+                  label: "Action",
+                  type: "select",
+                  options: [
+                    { value: "warn", label: "Send a warning" },
+                    { value: "restrict_chat", label: "Pause chat access" },
+                    { value: "reactivate", label: "Restore chat access" },
+                  ],
+                },
+                { name: "expires_at", label: "Until (optional, for a pause)", type: "datetime-local" },
+                REASON,
+              ]}
+              submitLabel="Apply"
+              done="Done. The member has been told."
+            />
+          </Panel>
+        ) : null}
+      </div>
+    </>
+  );
+}

@@ -1,54 +1,45 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { Card, formatWhen } from "@/components/ui/layout";
-import { JourneyProgress } from "@/components/journey/JourneyProgress";
-import { activity, board, dashboard } from "@/prototype/fixtures";
+import { getTranslations } from "next-intl/server";
 import { Emblem, LEVEL_EMBLEM, type EmblemName } from "@/components/brand/Emblem";
-import {
-  BellIcon,
-  BoardIcon,
-  ChatIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  CommunityIcon,
-  InviteIcon,
-  ShieldIcon,
-  UserIcon,
-} from "@/components/ui/icons";
+import { JourneyProgress } from "@/components/journey/JourneyProgress";
+import { Card, formatWhen } from "@/components/ui/layout";
+import { BellIcon, BoardIcon, ChatIcon, ChevronRightIcon, CheckIcon, CommunityIcon, InviteIcon, ShieldIcon, UserIcon } from "@/components/ui/icons";
+import { requireMember } from "@/lib/api/server";
 
 export const metadata: Metadata = { title: "Home" };
 
 const SHORTCUTS = [
-  { href: "/prototype/board", label: "scBoard", icon: BoardIcon },
-  { href: "/prototype/chat", label: "scChat", icon: ChatIcon },
-  { href: "/prototype/community", label: "scCommunity", icon: CommunityIcon },
-  { href: "/prototype/invitations", label: "scInvite", icon: InviteIcon },
-  { href: "/prototype/profile", label: "scProfile", icon: UserIcon },
+  { href: "/board", label: "scBoard", icon: BoardIcon },
+  { href: "/chat", label: "scChat", icon: ChatIcon },
+  { href: "/community", label: "scCommunity", icon: CommunityIcon },
+  { href: "/invitations", label: "scInvite", icon: InviteIcon },
+  { href: "/profile", label: "scProfile", icon: UserIcon },
 ] as const;
 
-/** Message key for each activity type (dots are not allowed in message keys). */
-const EVENT_KEY = {
-  "review.confirmed": "review_confirmed",
-  "chat.message": "chat_message",
-  announcement: "announcement",
-  "group.assigned": "group_assigned",
-} as const;
-
-const ACTIVITY_ICON: Record<string, EmblemName> = {
+const NOTE_EMBLEM: Record<string, EmblemName> = {
   "review.confirmed": "confirmed",
-  "chat.message": "chat",
-  announcement: "bell",
+  "review.declined": "bell",
   "group.assigned": "star",
+  "level.updated": "ascend",
+  announcement: "bell",
+  "security.new_sign_in": "bell",
+  "invitation.used": "star",
 };
 
 export default async function HomePage() {
   const t = await getTranslations("home");
   const tr = await getTranslations("roles");
   const ts = await getTranslations("status");
-  const d = dashboard;
-  const filled = board.seats.filter((s) => s.occupant).length;
+  const { api, me } = await requireMember();
+  const [{ data: d }, { data: notes }, { data: sessions }] = await Promise.all([
+    api.GET("/api/v1/dashboard/summary"),
+    api.GET("/api/v1/notifications", { params: { query: { limit: 5 } } }),
+    api.GET("/api/v1/auth/sessions"),
+  ]);
+  if (!d) throw new Error("Dashboard unavailable");
   const firstName = d.display_name.split(" ")[0];
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-8">
       <div className="grid content-start gap-6">
@@ -57,7 +48,6 @@ export default async function HomePage() {
           <h1 className="font-display text-[2rem] leading-tight font-semibold tracking-tight">{firstName}</h1>
         </header>
 
-        {/* The one bold element on the screen: the member's card. */}
         <section aria-label={t("membership")} className="gold-card relative overflow-hidden rounded-[1.75rem] p-5">
           <svg aria-hidden="true" focusable="false" viewBox="0 0 200 200" className="pointer-events-none absolute -top-10 -right-12 size-56 opacity-20">
             {[30, 55, 80, 105].map((r) => (
@@ -68,11 +58,11 @@ export default async function HomePage() {
           <div className="relative">
             <p className="text-sm font-semibold">{t("member")}</p>
             <p className="mt-6 font-display text-2xl font-bold tracking-tight">{d.display_name}</p>
-            <p className="text-sm font-medium opacity-80">{d.group?.name}</p>
+            <p className="text-sm font-medium opacity-80">{d.group?.name ?? "Not on a board yet"}</p>
             <dl className="mt-6 grid grid-cols-3 gap-2">
               <div>
                 <dt className="text-xs font-medium opacity-75">{t("level")}</dt>
-                <dd className="font-display text-base font-bold">{d.level?.display_name}</dd>
+                <dd className="font-display text-base font-bold">{d.level?.display_name ?? t("noneYet")}</dd>
               </div>
               <div>
                 <dt className="text-xs font-medium opacity-75">{t("role")}</dt>
@@ -110,50 +100,54 @@ export default async function HomePage() {
       </div>
 
       <div className="grid content-start gap-6">
-        <Link href="/prototype/board" className="flex items-center gap-4 rounded-card bg-surface/80 p-5 ring-1 ring-navy/5 hover:bg-surface">
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-ink/70 text-accent">
-            <BoardIcon size={22} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-lg font-semibold tracking-tight">{d.group?.name}</span>
-            <span className="block text-sm text-muted">{t("filled", { filled })}</span>
-            <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-ink">
-              <span className="block h-full rounded-full bg-gold" style={{ width: `${(filled / 15) * 100}%` }} />
+        {d.group ? (
+          <Link href="/board" className="flex items-center gap-4 rounded-card bg-surface p-5 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5 hover:bg-ink">
+            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-ink/70 text-accent">
+              <BoardIcon size={22} />
             </span>
-          </span>
-          <ChevronRightIcon className="shrink-0 text-muted" />
-        </Link>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-lg font-semibold tracking-tight">{d.group.name}</span>
+              <span className="block text-sm text-muted">{d.unread_chat > 0 ? `${d.unread_chat} new chat messages` : "Open your board"}</span>
+            </span>
+            <ChevronRightIcon className="shrink-0 text-muted" />
+          </Link>
+        ) : (
+          <Card title="Your board">
+            <p className="text-muted">The RISE 20 team places members on boards. You’ll get a notification as soon as you have a position.</p>
+          </Card>
+        )}
 
         <Card title={t("activity")}>
-          <ul className="grid gap-4">
-            {activity.map((a) => {
-              const icon = ACTIVITY_ICON[a.event_type] ?? "bell";
-              const eventKey = EVENT_KEY[a.event_type as keyof typeof EVENT_KEY];
-              return (
-                <li key={a.id} className="flex items-start gap-3">
-                  <Emblem name={icon} size={44} />
+          {notes && notes.items.length > 0 ? (
+            <ul className="grid gap-4">
+              {notes.items.map((n) => (
+                <li key={n.id} className="flex items-start gap-3">
+                  <Emblem name={NOTE_EMBLEM[n.event_type] ?? "bell"} size={44} dim={n.read} />
                   <span className="min-w-0 flex-1">
-                    <span className="block leading-snug">{eventKey ? t(`events.${eventKey}`, a.params) : a.event_type}</span>
-                    <time dateTime={a.created_at} className="text-sm text-muted">
-                      {formatWhen(a.created_at)}
+                    <span className="block font-medium leading-snug">{n.title}</span>
+                    <span className="block text-sm text-muted">{n.body}</span>
+                    <time dateTime={n.created_at} className="text-sm text-muted">
+                      {formatWhen(n.created_at)}
                     </time>
                   </span>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted">Nothing yet. Updates about your board and account will appear here.</p>
+          )}
         </Card>
 
         <Card title={t("account")}>
           <ul className="grid gap-3">
             <li className="flex items-center gap-3">
-              <ShieldIcon className="text-success" /> {t("emailVerified")}
+              <ShieldIcon className="text-success" /> {me.email_verified ? t("emailVerified") : "Email not confirmed"}
             </li>
             <li className="flex items-center gap-3">
-              <ShieldIcon className="text-success" /> {t("devices", { count: 2 })}
+              <ShieldIcon className="text-success" /> {t("devices", { count: sessions?.items.length ?? 1 })}
             </li>
             <li>
-              <Link href="/prototype/notifications" className="flex min-h-11 items-center gap-3 text-accent underline-offset-4 hover:underline">
+              <Link href="/notifications" className="flex min-h-11 items-center gap-3 text-accent underline-offset-4 hover:underline">
                 <BellIcon /> {t("unreadNotifications", { count: d.unread_notifications })}
               </Link>
             </li>

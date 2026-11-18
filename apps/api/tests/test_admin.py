@@ -170,7 +170,8 @@ def test_moderation_and_reports(api: Api, db: Session) -> None:
 
     sign_in(api, moderator)
     queue = api.client.get("/api/v1/admin/reports", params={"status": "open"}).json()["items"]
-    assert any(r["id"] == report["id"] for r in queue)
+    row = next(r for r in queue if r["id"] == report["id"])
+    assert row["target_message_id"] is None  # a report about a person, not a message
     restrict = api.client.post(
         "/api/v1/admin/moderation-actions",
         json={

@@ -6,7 +6,9 @@ import { SignInForm } from "@/components/auth/AuthForms";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function SignInPage() {
+export default async function SignInPage(props: PageProps<"/sign-in">) {
+  const params = await props.searchParams;
+  const notice = typeof params.notice === "string" ? params.notice : undefined;
   const t = await getTranslations("auth");
   return (
     <AuthFrame
@@ -17,13 +19,13 @@ export default async function SignInPage() {
       footer={
         <>
           {t("newHere")}{" "}
-          <Link href="/prototype/register" className="font-semibold text-accent underline-offset-4 hover:underline">
+          <Link href="/register" className="font-semibold text-accent underline-offset-4 hover:underline">
             {t("createAccount")}
           </Link>
         </>
       }
     >
-      <SignInForm />
+      <SignInForm notice={notice} />
     </AuthFrame>
   );
 }

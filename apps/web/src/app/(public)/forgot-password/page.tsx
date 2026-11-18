@@ -13,7 +13,7 @@ export default function ForgotPasswordPage() {
       panelTitle="We’ll get you back in."
       panelText="Reset links work once and expire after 30 minutes."
       footer={
-        <Link href="/prototype/sign-in" className="font-semibold text-accent underline-offset-4 hover:underline">
+        <Link href="/sign-in" className="font-semibold text-accent underline-offset-4 hover:underline">
           Back to sign in
         </Link>
       }

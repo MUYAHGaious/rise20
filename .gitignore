@@ -37,3 +37,7 @@ Thumbs.db
 # Local data
 infra/data/
 *.log
+
+# Playwright sign-in state (test sessions)
+apps/web/e2e/.auth/
+.playwright-mcp/

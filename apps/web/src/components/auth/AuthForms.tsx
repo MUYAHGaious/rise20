@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { buttonPrimary, hintClass, inputClass, labelClass } from "@/components/ui/layout";
+import { api, errorCode, errorMessage, fieldErrors } from "@/lib/api/client";
 
 type Errors = Record<string, string>;
 
@@ -46,12 +47,13 @@ function Field({
   );
 }
 
-function ErrorSummary({ errors }: { errors: Errors }) {
+function ErrorSummary({ errors, message }: { errors: Errors; message?: string | null }) {
   const count = Object.keys(errors).length;
-  if (count === 0) return null;
+  const text = message ?? (count === 0 ? null : count === 1 ? "Fix the field marked below, then try again." : `Fix the ${count} fields marked below, then try again.`);
+  if (!text) return null;
   return (
     <p role="alert" className="rounded-2xl bg-declined/10 px-4 py-3 text-sm font-medium text-declined-text ring-1 ring-declined">
-      {count === 1 ? "Fix the field marked below, then try again." : `Fix the ${count} fields marked below, then try again.`}
+      {text}
     </p>
   );
 }
@@ -68,24 +70,56 @@ function Done({ title, text, children }: { title: string; text: string; children
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export function SignInForm() {
+export function SignInForm({ notice }: { notice?: string }) {
   const router = useRouter();
   const [errors, setErrors] = useState<Errors>({});
+  const [message, setMessage] = useState<string | null>(
+    notice === "verify" ? "Confirm your email address first. Check your inbox for the link." : null,
+  );
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [resent, setResent] = useState(false);
+  const [busy, setBusy] = useState(false);
   return (
     <form
       noValidate
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
+        const identifier = String(data.get("identifier") ?? "").trim();
+        const password = String(data.get("password") ?? "");
         const next: Errors = {};
-        if (!String(data.get("identifier") ?? "").trim()) next.identifier = "Enter your email or username.";
-        if (!String(data.get("password") ?? "")) next.password = "Enter your password.";
+        if (!identifier) next.identifier = "Enter your email or username.";
+        if (!password) next.password = "Enter your password.";
         setErrors(next);
-        if (Object.keys(next).length === 0) router.push("/prototype/home");
+        setMessage(null);
+        if (Object.keys(next).length > 0) return;
+        setBusy(true);
+        const { error } = await api.POST("/api/v1/auth/login", { body: { identifier, password } });
+        setBusy(false);
+        if (error) {
+          setMessage(errorMessage(error));
+          setUnverifiedEmail(errorCode(error) === "email_not_verified" && identifier.includes("@") ? identifier : null);
+          return;
+        }
+        router.push("/home");
+        router.refresh();
       }}
       className="grid gap-4"
     >
-      <ErrorSummary errors={errors} />
+      <ErrorSummary errors={errors} message={message} />
+      {unverifiedEmail ? (
+        <button
+          type="button"
+          disabled={resent}
+          onClick={async () => {
+            await api.POST("/api/v1/auth/resend-verification", { body: { email: unverifiedEmail } });
+            setResent(true);
+          }}
+          className="justify-self-start text-sm font-semibold text-accent underline-offset-4 hover:underline disabled:opacity-60"
+        >
+          {resent ? "We’ve sent a new link. Check your email." : "Send the confirmation link again"}
+        </button>
+      ) : null}
       <Field name="identifier" label="Email or username" autoComplete="username" error={errors.identifier} />
       <Field
         name="password"
@@ -94,13 +128,13 @@ export function SignInForm() {
         autoComplete="current-password"
         error={errors.password}
         aside={
-          <Link href="/prototype/forgot-password" className="text-sm font-medium text-accent underline-offset-4 hover:underline">
+          <Link href="/forgot-password" className="text-sm font-medium text-accent underline-offset-4 hover:underline">
             Forgot password?
           </Link>
         }
       />
-      <button type="submit" className={buttonPrimary}>
-        Sign in
+      <button type="submit" disabled={busy} className={buttonPrimary}>
+        {busy ? "Signing in…" : "Sign in"}
       </button>
     </form>
   );
@@ -108,6 +142,7 @@ export function SignInForm() {
 
 export function ForgotPasswordForm() {
   const [errors, setErrors] = useState<Errors>({});
+  const [message, setMessage] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   if (sent) {
     return <Done title="Check your email" text="If an account uses that address, we’ve sent a link to choose a new password. The link expires in 30 minutes." />;
@@ -115,16 +150,19 @@ export function ForgotPasswordForm() {
   return (
     <form
       noValidate
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const email = String(new FormData(e.currentTarget).get("email") ?? "").trim();
         const next: Errors = EMAIL.test(email) ? {} : { email: "Enter an email address, like name@example.com." };
         setErrors(next);
-        if (!next.email) setSent(true);
+        if (next.email) return;
+        const { error } = await api.POST("/api/v1/auth/forgot-password", { body: { email } });
+        if (error) setMessage(errorMessage(error));
+        else setSent(true);
       }}
       className="grid gap-4"
     >
-      <ErrorSummary errors={errors} />
+      <ErrorSummary errors={errors} message={message} />
       <Field name="email" label="Email" type="email" autoComplete="email" error={errors.email} />
       <button type="submit" className={buttonPrimary}>
         Send reset link
@@ -133,13 +171,16 @@ export function ForgotPasswordForm() {
   );
 }
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ token }: { token: string | null }) {
   const [errors, setErrors] = useState<Errors>({});
+  const [message, setMessage] = useState<string | null>(
+    token ? null : "This link is incomplete. Open the link from your email again, or request a new one.",
+  );
   const [done, setDone] = useState(false);
   if (done) {
     return (
       <Done title="Password changed" text="You’ve been signed out everywhere. Sign in with your new password.">
-        <Link href="/prototype/sign-in" className={`${buttonPrimary} mt-4`}>
+        <Link href="/sign-in" className={`${buttonPrimary} mt-4`}>
           Sign in
         </Link>
       </Done>
@@ -148,7 +189,7 @@ export function ResetPasswordForm() {
   return (
     <form
       noValidate
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         const password = String(data.get("password") ?? "");
@@ -157,17 +198,62 @@ export function ResetPasswordForm() {
         if (password.length < 12) next.password = "Use at least 12 characters.";
         if (again !== password) next.again = "The two passwords don’t match.";
         setErrors(next);
-        if (Object.keys(next).length === 0) setDone(true);
+        setMessage(null);
+        if (Object.keys(next).length > 0 || !token) return;
+        const { error } = await api.POST("/api/v1/auth/reset-password", { body: { token, new_password: password } });
+        if (error) {
+          const fields = fieldErrors(error);
+          if (fields.new_password) setErrors({ password: fields.new_password });
+          else setMessage(errorMessage(error));
+          return;
+        }
+        setDone(true);
       }}
       className="grid gap-4"
     >
-      <ErrorSummary errors={errors} />
+      <ErrorSummary errors={errors} message={message} />
       <Field name="password" label="New password" type="password" autoComplete="new-password" error={errors.password} hint="At least 12 characters. A short phrase is easy to remember." />
       <Field name="again" label="Repeat new password" type="password" autoComplete="new-password" error={errors.again} />
       <button type="submit" className={buttonPrimary}>
         Change password
       </button>
     </form>
+  );
+}
+
+/** Confirms the address from the email link. Opening the link twice is harmless. */
+export function VerifyEmail({ token }: { token: string | null }) {
+  const [state, setState] = useState<"working" | "done" | "failed">(token ? "working" : "failed");
+  const [message, setMessage] = useState("This link is incomplete. Open the link from your email again.");
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!token || sent.current) return;
+    sent.current = true;
+    void api.POST("/api/v1/auth/verify-email", { body: { token } }).then(({ error }) => {
+      if (error) {
+        setMessage(errorMessage(error));
+        setState("failed");
+      } else {
+        setState("done");
+      }
+    });
+  }, [token]);
+  if (state === "working") return <p role="status" className="text-muted">Confirming your email…</p>;
+  if (state === "failed") {
+    return (
+      <Done title="We couldn’t confirm your email" text={message}>
+        <Link href="/sign-in" className={`${buttonPrimary} mt-4`}>
+          Go to sign in
+        </Link>
+      </Done>
+    );
+  }
+  return (
+    <Done title="Email confirmed" text="Your account is ready. Sign in to see your dashboard.">
+      <Link href="/sign-in" className={`${buttonPrimary} mt-4`}>
+        Sign in
+      </Link>
+    </Done>
   );
 }
 
@@ -182,10 +268,12 @@ const COUNTRIES = [
   ["FR", "France"],
 ] as const;
 
-/** Mirrors RegisterRequest in the API contract. */
-export function RegisterForm() {
+/** Mirrors RegisterRequest in the API contract. Needs a valid invitation link (PRD §12; invitation-only). */
+export function RegisterForm({ token }: { token: string }) {
   const [errors, setErrors] = useState<Errors>({});
+  const [message, setMessage] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
   const countryId = useId();
   if (sent) {
     return <Done title="Check your email" text="If this address can be used, we’ve sent a link to confirm it. The link expires in 24 hours." />;
@@ -193,7 +281,7 @@ export function RegisterForm() {
   return (
     <form
       noValidate
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         const get = (k: string) => String(data.get(k) ?? "").trim();
@@ -201,14 +289,35 @@ export function RegisterForm() {
         if (!get("display_name")) next.display_name = "Enter the name other members will see.";
         if (!/^[A-Za-z0-9_]{3,30}$/.test(get("username"))) next.username = "Use 3–30 letters, numbers or underscores.";
         if (!EMAIL.test(get("email"))) next.email = "Enter an email address, like name@example.com.";
-        if (get("phone") && !/^\+?[0-9 ()-]{6,20}$/.test(get("phone"))) next.phone = "Enter a phone number with digits only, like +237 6XX XX XX XX.";
+        if (!/^\+?[0-9 ()-]{6,20}$/.test(get("phone"))) next.phone = "Enter your phone number, like +237 6XX XX XX XX.";
         if (String(data.get("password") ?? "").length < 12) next.password = "Use at least 12 characters.";
         setErrors(next);
-        if (Object.keys(next).length === 0) setSent(true);
+        setMessage(null);
+        if (Object.keys(next).length > 0) return;
+        setBusy(true);
+        const { error } = await api.POST("/api/v1/auth/register", {
+          body: {
+            display_name: get("display_name"),
+            username: get("username"),
+            email: get("email"),
+            phone: get("phone"),
+            country: get("country"),
+            password: String(data.get("password") ?? ""),
+            invitation_token: token,
+          },
+        });
+        setBusy(false);
+        if (error) {
+          const fields = fieldErrors(error);
+          if (Object.keys(fields).length > 0) setErrors(fields);
+          else setMessage(errorMessage(error));
+          return;
+        }
+        setSent(true);
       }}
       className="grid gap-4"
     >
-      <ErrorSummary errors={errors} />
+      <ErrorSummary errors={errors} message={message} />
       <Field name="display_name" label="Display name" maxLength={60} autoComplete="name" error={errors.display_name} />
       <Field name="username" label="Username" autoComplete="username" error={errors.username} hint="3–30 letters, numbers or underscores." />
       <Field name="email" label="Email" type="email" autoComplete="email" error={errors.email} />
@@ -224,10 +333,20 @@ export function RegisterForm() {
           ))}
         </select>
       </div>
-      <Field name="phone" label="Phone (optional)" type="tel" inputMode="tel" autoComplete="tel" placeholder="+237 6XX XX XX XX" error={errors.phone} hint="Hidden from other members unless you choose to share it." />
+      <Field
+        name="phone"
+        label="Phone number"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        placeholder="+237 6XX XX XX XX"
+        error={errors.phone}
+        hint="One account per phone number. Hidden from other members unless you share it."
+      />
       <Field name="password" label="Password" type="password" autoComplete="new-password" error={errors.password} hint="At least 12 characters. A short phrase is easy to remember." />
-      <button type="submit" className={buttonPrimary}>
-        Create account
+      <p className="text-sm text-muted">Only one account can be created per device and per phone number.</p>
+      <button type="submit" disabled={busy} className={buttonPrimary}>
+        {busy ? "Creating your account…" : "Create account"}
       </button>
     </form>
   );

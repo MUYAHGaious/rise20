@@ -229,6 +229,7 @@ class AdminReportRow(ResponseModel):
     reporter: MemberRef
     target_type: ReportTarget
     target_member: MemberRef | None
+    target_message_id: uuid.UUID | None
     target_message_excerpt: str | None
     category: ReportCategory
     details: str | None

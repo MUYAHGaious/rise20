@@ -10,7 +10,7 @@ export default function NotFound() {
         <BoardArt className="mx-auto w-full max-w-64 opacity-90" />
         <h1 className="mt-6 font-display text-3xl font-bold tracking-tight">This page doesn’t exist</h1>
         <p className="mx-auto mt-2 max-w-sm text-white/80">The link may be old, or the address may have a typo.</p>
-        <Link href="/prototype/home" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-gold px-7 font-semibold text-on-gold hover:bg-gold-soft">
+        <Link href="/home" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-gold px-7 font-semibold text-on-gold hover:bg-gold-soft">
           Go to Home
         </Link>
       </section>
