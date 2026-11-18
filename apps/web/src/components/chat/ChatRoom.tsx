@@ -1,5 +1,6 @@
 "use client";
 
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { MemberRef, MessageOut } from "@/lib/api/types";
 import { formatWhen } from "@/components/ui/layout";
@@ -16,6 +17,7 @@ export function ChatRoom({ channelName, me, initial }: { channelName: string; me
   const [draft, setDraft] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const [animated] = useAutoAnimate<HTMLOListElement>({ duration: 220 });
   const unreadFrom = initial.length - 2;
 
   useEffect(() => {
@@ -54,7 +56,7 @@ export function ChatRoom({ channelName, me, initial }: { channelName: string; me
       </header>
 
       <div ref={list} role="log" aria-label={`Messages in ${channelName}`} tabIndex={0} className="flex-1 overflow-y-auto rounded-card border border-line bg-ink-deep/40 p-3 [overflow-anchor:auto]">
-      <ol className="space-y-3">
+      <ol ref={animated} className="space-y-3">
         {items.map((m, i) => {
           const mine = m.sender.member_id === me.member_id;
           return (

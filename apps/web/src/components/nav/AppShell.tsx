@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MotionConfig, motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CrossIcon, MoreIcon } from "@/components/ui/icons";
@@ -10,6 +11,7 @@ import { Logo } from "@/components/brand/Logo";
 type Badges = { chat: number; notifications: number };
 
 const COLLAPSE_KEY = "rise20.sidebar.collapsed";
+const PILL = { type: "spring", stiffness: 520, damping: 40 } as const;
 
 /* The sidebar's collapsed state is remembered in localStorage when available,
    and in memory otherwise (private browsing can block storage). */
@@ -81,6 +83,7 @@ export function AppShell({
   const moreActive = secondary.some((i) => isActive(i.href));
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="lg:flex">
       <a href="#main" className="sr-only z-50 rounded-full bg-gold px-4 py-2 text-navy focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
@@ -117,15 +120,18 @@ export function AppShell({
                   aria-label={collapsed ? `${item.label}${badgeText(item, badges)}` : undefined}
                   title={collapsed ? item.label : undefined}
                   className={`relative flex min-h-12 items-center gap-3 rounded-full px-4 text-[15px] font-medium ${
-                    active ? "bg-navy text-white" : "text-muted hover:bg-surface hover:text-fg"
+                    active ? "text-white" : "text-muted hover:bg-ink hover:text-fg"
                   } ${collapsed ? "justify-center px-0" : ""}`}
                 >
-                  <item.icon />
+                  {active ? <motion.span layoutId="side-pill" className="absolute inset-0 rounded-full bg-navy" transition={PILL} /> : null}
+                  <span className="relative grid">
+                    <item.icon />
+                  </span>
                   {collapsed ? (
                     count > 0 ? <span aria-hidden="true" className="absolute top-2 right-3 size-2.5 rounded-full bg-gold ring-2 ring-white" /> : null
                   ) : (
                     <>
-                      <span className="flex-1">{item.label}</span>
+                      <span className="relative flex-1">{item.label}</span>
                       {active ? null : <Badge count={count} />}
                       {count > 0 ? <span className="sr-only">{badgeText(item, badges)}</span> : null}
                     </>
@@ -175,8 +181,11 @@ export function AppShell({
                     aria-current={active ? "page" : undefined}
                     className={`flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-navy" : "text-muted"}`}
                   >
-                    <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "bg-navy text-white" : ""}`}>
-                      <item.icon size={21} />
+                    <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "text-white" : ""}`}>
+                      {active ? <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-navy" transition={PILL} /> : null}
+                      <span className="relative grid">
+                        <item.icon size={22} />
+                      </span>
                       {count > 0 ? (
                         <span className="absolute -top-1.5 right-0.5">
                           <Badge count={count} />
@@ -196,8 +205,11 @@ export function AppShell({
               aria-haspopup="dialog"
               className={`flex min-h-[4.25rem] w-full flex-col items-center justify-center gap-1 text-[11px] font-medium ${moreActive ? "text-navy" : "text-muted"}`}
             >
-              <span className={`grid h-8 w-14 place-items-center rounded-full ${moreActive ? "bg-navy text-white" : ""}`}>
-                <MoreIcon size={21} />
+              <span className={`relative grid h-8 w-14 place-items-center rounded-full ${moreActive ? "text-white" : ""}`}>
+                {moreActive ? <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-navy" transition={PILL} /> : null}
+                <span className="relative grid">
+                  <MoreIcon size={22} />
+                </span>
               </span>
               <span>More</span>
             </button>
@@ -239,5 +251,6 @@ export function AppShell({
         </div>
       </dialog>
     </div>
+    </MotionConfig>
   );
 }

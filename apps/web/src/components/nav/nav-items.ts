@@ -1,4 +1,4 @@
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType } from "react";
 import {
   BellIcon,
   BoardIcon,
@@ -9,12 +9,13 @@ import {
   InviteIcon,
   JourneyIcon,
   UserIcon,
+  type IconProps,
 } from "@/components/ui/icons";
 
 export type NavItem = {
   href: string;
   label: string;
-  icon: ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
+  icon: ComponentType<IconProps>;
   /** Shown in the phone bottom bar; the rest go under "More". */
   primary: boolean;
   badgeKey?: "chat" | "notifications";

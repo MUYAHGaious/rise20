@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useEffect, useId, useRef } from "react";
 import type { MemberCard } from "@/lib/api/types";
 import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
@@ -35,7 +36,7 @@ export function MemberCardDialog({ card, onClose }: { card: MemberCard | null; o
       className="mt-auto mb-0 w-full max-w-full rounded-t-2xl border border-line bg-panel p-0 text-fg shadow-2xl sm:m-auto sm:max-w-md sm:rounded-2xl"
     >
       {card ? (
-        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <motion.div key={card.member_id} initial={{ y: 28, scale: 0.97 }} animate={{ y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 32 }} className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="flex items-start gap-4">
             <span className="grid size-16 shrink-0 place-items-center rounded-full border-[3px] border-gold bg-navy text-xl font-semibold text-gold-soft" aria-hidden="true">
               {card.initials}
@@ -63,22 +64,22 @@ export function MemberCardDialog({ card, onClose }: { card: MemberCard | null; o
 
           <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
             <div className="rounded-xl bg-ink/60 p-3">
-              <dt className="text-xs uppercase tracking-wider text-muted">Board</dt>
+              <dt className="text-xs text-muted">Board</dt>
               <dd className="mt-0.5">{card.group?.name ?? "Not assigned"}</dd>
             </div>
             <div className="rounded-xl bg-ink/60 p-3">
-              <dt className="text-xs uppercase tracking-wider text-muted">Status</dt>
+              <dt className="text-xs text-muted">Status</dt>
               <dd className="mt-0.5">{card.seat_status ? STATUS_LABEL[card.seat_status] : "—"}</dd>
             </div>
             {card.country ? (
               <div className="col-span-2 rounded-xl bg-ink/60 p-3">
-                <dt className="text-xs uppercase tracking-wider text-muted">Country</dt>
+                <dt className="text-xs text-muted">Country</dt>
                 <dd className="mt-0.5">{card.country}</dd>
               </div>
             ) : null}
           </dl>
 
-          <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-widest text-muted">Contact</h3>
+          <h3 className="mt-5 mb-2 font-display text-base font-semibold">Contact</h3>
           {shared && contact ? (
             <ul className="grid gap-2">
               {contact.whatsapp_url ? (
@@ -108,7 +109,7 @@ export function MemberCardDialog({ card, onClose }: { card: MemberCard | null; o
               <LockIcon /> {card.display_name.split(" ")[0]} hasn’t shared contact details with you.
             </p>
           )}
-        </div>
+        </motion.div>
       ) : null}
     </dialog>
   );

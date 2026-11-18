@@ -19,7 +19,7 @@ export function JourneyProgress({ journey }: { journey: Journey }) {
             ) : null}
             <span
               aria-hidden="true"
-              className={`relative z-10 grid size-12 place-items-center rounded-full bg-surface ${current ? "drop-shadow-[0_8px_10px_rgb(16_27_48/0.35)]" : ""}`}
+              className={`relative z-10 grid size-12 place-items-center rounded-full bg-surface ${current ? "emblem-glow" : ""}`}
             >
               {emblem ? <Emblem name={emblem} size={current ? 48 : 40} dim={!current && !done} /> : i + 1}
               {done ? (

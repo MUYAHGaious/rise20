@@ -1,5 +1,6 @@
 "use client";
 
+import NumberFlow from "@number-flow/react";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import type { BoardView, MemberCard, SeatStatus, SeatView } from "@/lib/api/types";
@@ -76,11 +77,13 @@ function seatDetails(seat: SeatView, mine: boolean): string {
 
 function SeatButton({ seat, mine, onOpen }: { seat: SeatView; mine: boolean; onOpen: (s: SeatView, el: HTMLButtonElement) => void }) {
   const occupied = seat.occupant !== null;
+  // The status this seat had when the page opened; a later change is a live update.
+  const [initialStatus] = useState(seat.status);
   const nameLine = seat.occupant ? shortName(seat.occupant.display_name) : "Open";
   const content = (
     <>
       {/* Keyed by status so a live change replays the pop animation. */}
-      <SeatCircle key={seat.status} seat={seat} size={seat.index === 1 ? "lg" : "md"} />
+      <SeatCircle key={seat.status} seat={seat} size={seat.index === 1 ? "lg" : "md"} fresh={seat.status !== initialStatus} />
       <span className={`mt-1.5 block max-w-full truncate text-[13px] leading-tight font-semibold ${occupied ? "text-fg" : "text-muted"}`}>
         {nameLine}
       </span>
@@ -220,7 +223,9 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
         </div>
         <div className="mt-5">
           <div className="flex items-baseline justify-between text-sm">
-            <p className="font-medium">{filled} of 15 positions filled</p>
+            <p className="font-medium">
+              <NumberFlow value={board.seats.filter((s) => s.status === "confirmed").length} /> confirmed, {filled} of 15 filled
+            </p>
             <p className="text-white/75">{15 - filled} open</p>
           </div>
           <div aria-hidden="true" className="mt-2 grid grid-cols-[repeat(15,minmax(0,1fr))] gap-1">
@@ -297,7 +302,7 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
                   <SeatCircle seat={sampleSeat(st)} still />
                 </span>
                 <span className="-ml-2 flex-1">{STATUS_LABEL[st]}</span>
-                <span className="font-display text-lg font-semibold tabular-nums">{count(st)}</span>
+                <NumberFlow value={count(st)} className="font-display text-lg font-semibold tabular-nums" />
               </li>
             ))}
           </ul>
