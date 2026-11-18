@@ -9,7 +9,9 @@ export default function RegisterPage() {
   return (
     <AuthFrame
       title="Create an account"
-      intro="We only ask for what we need. You can add a phone number later."
+      intro="We only ask for what we need."
+      panelTitle="Take your place on the board."
+      panelText="Create your account, confirm your email, and meet the members around you."
       footer={
         <>
           Already a member?{" "}

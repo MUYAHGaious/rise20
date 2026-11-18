@@ -2,7 +2,7 @@
 
 import NumberFlow from "@number-flow/react";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { BoardView, MemberCard, SeatStatus, SeatView } from "@/lib/api/types";
 import { ROLE_LABEL, STATUS_LABEL, branchTiers, legendSeat, shortName } from "@/lib/board";
 import { SeatCircle } from "./SeatCircle";
@@ -142,6 +142,12 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
   const [card, setCard] = useState<MemberCard | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const headingId = useId();
+  const scroller = useRef<HTMLDivElement>(null);
+  // On narrow screens the wide board starts centred on the Legend.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, [view]);
   const legend = legendSeat(board.seats);
   const filled = board.seats.filter((s) => s.occupant).length;
   const mine = board.seats.find((s) => s.index === board.my_seat_index) ?? null;
@@ -189,9 +195,9 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
   }
 
   return (
-    <section aria-labelledby={headingId} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start lg:gap-6">
+    <section aria-labelledby={headingId} className="grid gap-5 lg:gap-6">
       {/* Summary header: the strong element of this page */}
-      <div className="gold-card relative overflow-hidden rounded-[1.75rem] p-5 sm:p-6 lg:col-span-2">
+      <div className="gold-card relative overflow-hidden rounded-[1.75rem] p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="flex items-center gap-2 text-sm font-medium text-white/75">
@@ -240,24 +246,27 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
       </div>
 
       {/* The board itself */}
-      <div className={`@container p-3 sm:p-5 ${PANEL}`}>
+      <div className={`min-w-0 p-3 sm:p-5 lg:p-8 ${PANEL}`}>
         <div role="status" className={announcement ? "toast-in mx-auto mb-3 flex w-fit items-center gap-3 rounded-full bg-navy py-1.5 pr-5 pl-2 text-sm font-medium text-white" : "sr-only"}>
           {announcement ? <LottiePlayer name="medal" className="size-10 shrink-0" /> : null}
           {announcement ?? ""}
         </div>
         {view === "tree" ? (
-          <div>
+          <div ref={scroller} className="-mx-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0" tabIndex={0} role="region" aria-label="Board, scrolls sideways on small screens">
+          <p className="mb-2 text-center text-xs text-muted md:hidden">Swipe sideways to see the whole board</p>
+          <div className="@container min-w-[41rem]">
             <div className="flex flex-col items-center pt-2">
               <SeatButton seat={legend} mine={legend.index === board.my_seat_index} onOpen={open} />
             </div>
             {/* Legend down to the two Guides, drawn only when the branches sit side by side. */}
             <svg className="mx-auto hidden h-7 w-1/2 @min-[33rem]:block" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-              <path className="line-in" style={{ animationDelay: "140ms" }} d="M50 0V12M0 28V12H100V28" fill="none" stroke="var(--color-line-strong)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+              <path d="M50 0V12M0 28V12H100V28" fill="none" stroke="var(--color-line-strong)" strokeOpacity={0.6} strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             </svg>
-            <div className="mt-4 grid gap-3 @min-[33rem]:mt-0 @min-[33rem]:grid-cols-2">
+            <div className="mt-4 grid gap-3 @min-[33rem]:mt-0 @min-[33rem]:grid-cols-2 @min-[52rem]:gap-5">
               {renderBranch("left")}
               {renderBranch("right")}
             </div>
+          </div>
           </div>
         ) : (
           <BoardList board={board} onOpen={open} />
@@ -265,7 +274,7 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
       </div>
 
       {/* Side panel: your position, status counts, chat */}
-      <aside className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
+      <aside className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-start">
         {mine ? (
           <section aria-label="Your position" className={`p-5 ${PANEL}`}>
             <h3 className="font-display text-lg font-semibold tracking-tight">Your position</h3>

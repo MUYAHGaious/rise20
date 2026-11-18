@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Card, PageHeader, buttonSecondary, hintClass, inputClass, labelClass } from "@/components/ui/layout";
+import { Card, buttonSecondary, hintClass, inputClass, labelClass } from "@/components/ui/layout";
+import { Emblem } from "@/components/brand/Emblem";
 import { PrivacyForm } from "@/components/profile/PrivacyForm";
 import { privacy } from "@/prototype/fixtures";
 
@@ -13,7 +14,17 @@ const SESSIONS = [
 export default function ProfilePage() {
   return (
     <>
-      <PageHeader title="Profile" intro="Your details, who can see them, and your account security." />
+      <h1 className="sr-only">Profile</h1>
+      <section aria-label="Your account" className="gold-card mb-5 flex items-center gap-4 rounded-[1.75rem] p-5 sm:p-6">
+        <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-full bg-white/10 font-display text-xl font-bold text-gold ring-2 ring-gold">
+          PM
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-2xl font-bold tracking-tight">Prisca Manga</p>
+          <p className="truncate text-white/75">@prisca_manga, GENESIS level</p>
+        </div>
+        <Emblem name="genesis" size={56} className="hidden sm:block" />
+      </section>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Personal details">
           <form className="grid gap-4">

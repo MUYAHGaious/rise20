@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Logo } from "@/components/brand/Logo";
 import { PrototypeBanner } from "@/components/ui/PrototypeBanner";
 import { Card } from "@/components/ui/layout";
 import { ShieldIcon } from "@/components/ui/icons";
@@ -52,7 +53,10 @@ export default function AdminOverviewPage() {
       <PrototypeBanner />
       <div className="lg:flex">
         <nav aria-label="Administration" className="border-b border-line bg-white lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0 lg:p-4">
-          <p className="hidden px-3 pb-4 font-display text-xl font-bold text-accent lg:block">RISE 20 Admin</p>
+          <div className="hidden px-2 pb-5 lg:block">
+            <Logo size={34} />
+            <p className="mt-1 pl-0.5 text-sm text-muted">Administration</p>
+          </div>
           <ul className="flex gap-1 overflow-x-auto px-3 py-2 lg:grid lg:px-0 lg:py-0">
             {SECTIONS.map((s, i) => (
               <li key={s} className="shrink-0">

@@ -8,8 +8,10 @@ export const metadata: Metadata = { title: "Sign in" };
 export default function SignInPage() {
   return (
     <AuthFrame
-      title="Welcome back"
-      intro="Sign in with your email or username."
+      title="Sign in"
+      intro="Use your email or username."
+      panelTitle="Welcome back."
+      panelText="Your board, your journey and your messages are where you left them."
       footer={
         <>
           New here?{" "}

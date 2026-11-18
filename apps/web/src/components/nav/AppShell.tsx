@@ -158,7 +158,7 @@ export function AppShell({
             <span className="sr-only">, {member.name}, profile</span>
           </Link>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-xl px-5 pt-5 pb-32 lg:max-w-5xl lg:px-10 lg:pt-10 lg:pb-12">
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-xl px-5 pt-5 pb-32 md:max-w-3xl lg:max-w-5xl lg:px-10 lg:pt-10 lg:pb-12">
           {children}
         </main>
       </div>
