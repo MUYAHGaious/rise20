@@ -4,9 +4,27 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+def _no_links(value: str) -> str:
+    lowered = value.lower()
+    if "://" in lowered or "www." in lowered:
+        raise ValueError("Names can't contain web addresses.")
+    return value
+
+
+DisplayName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=60,
+        pattern=r"^[^\x00-\x1f\x7f<>]+$",
+    ),
+    AfterValidator(_no_links),
+]
+"""Printable text only: no line breaks, angle brackets or web addresses."""
 Username = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{3,30}$")]
 Email = Annotated[
     str,

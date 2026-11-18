@@ -6214,6 +6214,7 @@ components:
         display_name:
           maxLength: 60
           minLength: 1
+          pattern: ^[^\x00-\x1f\x7f<>]+$
           title: Display Name
           type: string
         username:
@@ -6995,6 +6996,7 @@ components:
           anyOf:
           - maxLength: 60
             minLength: 1
+            pattern: ^[^\x00-\x1f\x7f<>]+$
             type: string
           - type: 'null'
           default: null

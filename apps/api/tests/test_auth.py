@@ -55,7 +55,7 @@ def test_session_cookie_is_locked_down(api: Api) -> None:
 
 def test_registering_an_existing_email_looks_the_same(api: Api) -> None:
     """No account enumeration: same status and message; the owner gets a notice instead."""
-    first = register(api)
+    first = register_and_verify(api)
     second = new_identity() | {"email": first["email"].upper()}
     response = api.client.post("/api/v1/auth/register", json=second)
     assert response.status_code == 202
@@ -191,3 +191,75 @@ def test_errors_use_one_shape(api: Api) -> None:
     error = response.json()["error"]
     assert error["code"] == "validation_failed"
     assert {f["field"] for f in error["fields"]} >= {"display_name", "username", "password"}
+
+
+def test_signing_up_again_before_confirming_replaces_the_first_attempt(api: Api) -> None:
+    """Pre-hijacking: a stranger registers someone's address first; the real owner registers too."""
+    stranger = register(api, password="stranger pass phrase")
+    stale_token = api.link_token(stranger["email"])
+    owner = new_identity() | {"email": stranger["email"], "password": "owner pass phrase 1"}
+    assert api.client.post("/api/v1/auth/register", json=owner).status_code == 202
+    assert (
+        api.client.post("/api/v1/auth/verify-email", json={"token": stale_token}).status_code == 400
+    )
+    fresh = api.link_token(owner["email"])
+    assert api.client.post("/api/v1/auth/verify-email", json={"token": fresh}).status_code == 200
+    stranger_try = api.client.post(
+        "/api/v1/auth/login",
+        json={"identifier": owner["email"], "password": "stranger pass phrase"},
+    )
+    assert stranger_try.status_code == 401
+    sign_in(api, owner)
+
+
+def test_changing_the_password_kills_outstanding_reset_links(api: Api) -> None:
+    body = register_and_verify(api)
+    api.client.post("/api/v1/auth/forgot-password", json={"email": body["email"]})
+    token = api.link_token(body["email"])
+    sign_in(api, body)
+    changed = api.client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": PASSWORD, "new_password": "a fresh pass phrase"},
+    )
+    assert changed.status_code == 204
+    reset = api.client.post(
+        "/api/v1/auth/reset-password", json={"token": token, "new_password": "attacker pass phrase"}
+    )
+    assert reset.status_code == 400
+
+
+def test_reset_confirms_an_unconfirmed_address(api: Api) -> None:
+    body = register(api)
+    api.client.post("/api/v1/auth/forgot-password", json={"email": body["email"]})
+    token = api.link_token(body["email"])
+    assert (
+        api.client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": token, "new_password": "brand new phrase 9"},
+        ).status_code
+        == 200
+    )
+    sign_in(api, body | {"password": "brand new phrase 9"})
+
+
+def test_display_names_cannot_carry_links_or_line_breaks(api: Api) -> None:
+    for name in ["Visit https://evil.example", "Line\nbreak", "<b>bold</b>"]:
+        response = api.client.post(
+            "/api/v1/auth/register", json=new_identity() | {"display_name": name}
+        )
+        assert response.status_code == 422, name
+
+
+def test_verification_email_carries_no_member_typed_text(api: Api) -> None:
+    register(api, display_name="Totally Legit Bank")
+    assert "Totally Legit Bank" not in api.outbox.outbox[-1].text
+
+
+def test_forwarded_address_is_ignored_from_untrusted_peers() -> None:
+    from app.config import get_settings
+    from app.security.ratelimit import client_ip
+
+    get_settings().trusted_proxies = ["127.0.0.1"]
+    assert client_ip("6.6.6.6", "203.0.113.9") == "203.0.113.9"
+    assert client_ip("203.0.113.9, 127.0.0.1", "127.0.0.1") == "203.0.113.9"
+    assert client_ip("1.2.3.4, 203.0.113.9", "127.0.0.1") == "203.0.113.9"

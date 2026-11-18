@@ -9,7 +9,7 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app import audit
@@ -66,6 +66,17 @@ def _issue(db: Db, user: User, purpose: str, lifetime: timedelta) -> str:
     return raw
 
 
+def _expire_tokens(db: Db, user_id: uuid.UUID, purpose: str) -> None:
+    """Make every unused link of this kind stop working."""
+    db.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user_id, AuthToken.purpose == purpose, AuthToken.used_at.is_(None)
+        )
+        .values(used_at=now())
+    )
+
+
 def _by_email(db: Db, email: str) -> User | None:
     return db.execute(
         select(User).where(func.lower(User.email) == email.lower())
@@ -98,10 +109,32 @@ def register(
         raise ApiError(422, "Some fields need attention.", fields=fields)
 
     existing = _by_email(db, body.email)
-    if existing is not None:
+    if existing is not None and existing.email_verified_at is not None:
         hash_password(body.password)  # same work as a real sign-up
+        if ratelimit.hit(
+            db, f"register:notice:{existing.email.lower()}", limit=2, window=timedelta(days=1)
+        ):
+            tasks.add_task(
+                mailer.send,
+                templates.already_registered(existing.email, f"{s.public_origin}/sign-in"),
+            )
+        db.commit()
+        return Message(message=REGISTERED)
+    if existing is not None:
+        # The address was never confirmed, so the earlier sign-up proves nothing. Replace its
+        # details and links with this one; only the inbox owner can finish either.
+        existing.username = body.username
+        existing.display_name = body.display_name
+        existing.country = body.country
+        existing.password_hash = hash_password(body.password)
+        _expire_tokens(db, existing.id, "email_verification")
+        raw = _issue(db, existing, "email_verification", timedelta(hours=s.verification_hours))
+        db.commit()
         tasks.add_task(
-            mailer.send, templates.already_registered(existing.email, f"{s.public_origin}/sign-in")
+            mailer.send,
+            templates.verify_email(
+                existing.email, _link("/verify-email", raw), s.verification_hours
+            ),
         )
         return Message(message=REGISTERED)
 
@@ -145,9 +178,7 @@ def register(
     db.commit()
     tasks.add_task(
         mailer.send,
-        templates.verify_email(
-            user.email, user.display_name, _link("/verify-email", raw), s.verification_hours
-        ),
+        templates.verify_email(user.email, _link("/verify-email", raw), s.verification_hours),
     )
     return Message(message=REGISTERED)
 
@@ -203,9 +234,7 @@ def resend_verification(
         raw = _issue(db, user, "email_verification", timedelta(hours=s.verification_hours))
         tasks.add_task(
             mailer.send,
-            templates.verify_email(
-                user.email, user.display_name, _link("/verify-email", raw), s.verification_hours
-            ),
+            templates.verify_email(user.email, _link("/verify-email", raw), s.verification_hours),
         )
     db.commit()
     return Message(message=RESENT)
@@ -302,8 +331,12 @@ def reset_password(
     problem = password_problem(body.new_password, username=user.username, email=user.email)
     if problem:
         raise ApiError(422, "Some fields need attention.", fields={"new_password": problem})
-    token.used_at = now()
+    _expire_tokens(db, user.id, "password_reset")
     user.password_hash = hash_password(body.new_password)
+    if user.email_verified_at is None:
+        user.email_verified_at = now()
+        if user.account_status == "pending_verification":
+            user.account_status = "active"
     revoke_all(db, user.id)
     audit.record(
         db, actor=user.id, action="account.reset_password", target_type="user", target_id=user.id
@@ -330,6 +363,7 @@ def change_password(
     if problem:
         raise ApiError(422, "Some fields need attention.", fields={"new_password": problem})
     user.password_hash = hash_password(body.new_password)
+    _expire_tokens(db, user.id, "password_reset")
     revoke_all(db, user.id, except_session=current.session.id)
     audit.record(
         db, actor=user.id, action="account.change_password", target_type="user", target_id=user.id

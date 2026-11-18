@@ -1,14 +1,18 @@
-"""Plain-text email bodies. Short, with one clear action and its expiry."""
+"""Plain-text email bodies. Short, with one clear action and its expiry.
+
+Emails to an address that is not confirmed yet carry no member-typed text,
+so a stranger cannot use the sign-up form to send their own words to someone.
+"""
 
 from app.mail.sender import Email
 
 
-def verify_email(to: str, name: str, link: str, hours: int) -> Email:
+def verify_email(to: str, link: str, hours: int) -> Email:
     return Email(
         to=to,
         subject="Confirm your email for RISE 20",
         text=(
-            f"Hello {name},\n\n"
+            "Hello,\n\n"
             "Confirm your email address to finish creating your RISE 20 account:\n\n"
             f"{link}\n\n"
             f"This link expires in {hours} hours. If you didn't create an account, ignore this email.\n"
@@ -51,5 +55,16 @@ def password_changed(to: str, name: str) -> Email:
             f"Hello {name},\n\n"
             "Your password was just changed and you were signed out on your other devices.\n\n"
             "If this wasn't you, reset your password straight away and contact support.\n"
+        ),
+    )
+
+
+def notification(to: str, name: str, title: str, body: str, link: str) -> Email:
+    return Email(
+        to=to,
+        subject=f"RISE 20: {title}",
+        text=(
+            f"Hello {name},\n\n{body}\n\nOpen RISE 20: {link}\n\n"
+            "You can choose which emails you receive in Profile, under notifications.\n"
         ),
     )

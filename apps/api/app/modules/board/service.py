@@ -1,0 +1,340 @@
+"""Boards, seats, member cards and the rules for who may see what (PRD §7, §8, §10)."""
+
+import uuid
+from typing import Final
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app import audit
+from app.db.models import (
+    ChatChannel,
+    CommunityGroup,
+    CommunityLevel,
+    GroupPosition,
+    GroupReviewer,
+    ProfilePrivacy,
+    ReviewType,
+    StatusEvent,
+    StatusReview,
+    User,
+    UserContact,
+)
+from app.domain.board import seat
+from app.domain.initials import initials
+from app.errors import ApiError
+from app.modules.common import group_ref, member_ref, notify, users_by_id
+from app.schemas.board import BoardView, MemberCard, MemberContact, SeatReview, SeatView
+from app.security.crypto import decrypt
+from app.security.phones import display_phone, whatsapp_url
+from app.security.sessions import STAFF, now
+
+ROLE_LABEL: Final = {"legend": "Legend", "guide": "Guide", "builder": "Builder", "spark": "Spark"}
+STATUS_LABEL: Final = {
+    "open": "Open position",
+    "pending": "Pending",
+    "confirmed": "Confirmed",
+    "declined": "Declined",
+}
+
+# ---------------------------------------------------------------- lookups
+
+
+def seat_of(db: Session, user_id: uuid.UUID) -> GroupPosition | None:
+    return db.execute(
+        select(GroupPosition).where(GroupPosition.user_id == user_id)
+    ).scalar_one_or_none()
+
+
+def group_or_404(db: Session, group_id: uuid.UUID) -> CommunityGroup:
+    group = db.get(CommunityGroup, group_id)
+    if group is None:
+        raise ApiError(404, "That board wasn't found.")
+    return group
+
+
+def is_reviewer(db: Session, user: User, group_id: uuid.UUID) -> bool:
+    if user.role in STAFF:
+        return True
+    return db.get(GroupReviewer, (group_id, user.id)) is not None
+
+
+def can_view_group(db: Session, viewer: User, group_id: uuid.UUID) -> bool:
+    """Members of the board, its authorised reviewers, and staff."""
+    if viewer.role in STAFF:
+        return True
+    mine = seat_of(db, viewer.id)
+    if mine is not None and mine.group_id == group_id:
+        return True
+    return db.get(GroupReviewer, (group_id, viewer.id)) is not None
+
+
+def require_view(db: Session, viewer: User, group_id: uuid.UUID) -> CommunityGroup:
+    group = group_or_404(db, group_id)
+    if not can_view_group(db, viewer, group_id):
+        # 404, not 403, so a member cannot probe which boards exist.
+        raise ApiError(404, "That board wasn't found.")
+    return group
+
+
+# ---------------------------------------------------------------- board view
+
+
+def _latest_reviews(db: Session, group_id: uuid.UUID) -> dict[uuid.UUID, StatusReview]:
+    """The most relevant review per member on this board: a pending one, else the latest decision."""
+    rows = db.execute(
+        select(StatusReview)
+        .where(StatusReview.group_id == group_id)
+        .order_by(StatusReview.created_at)
+    ).scalars()
+    latest: dict[uuid.UUID, StatusReview] = {}
+    for r in rows:
+        current = latest.get(r.subject_user_id)
+        if current is None or current.status != "pending" or r.status == "pending":
+            latest[r.subject_user_id] = r
+    return latest
+
+
+def seat_label(index: int, occupant: User | None, status: str, review: SeatReview | None) -> str:
+    s = seat(index)
+    where = (
+        "Legend"
+        if s.branch == "centre"
+        else f"{s.branch.title()} branch, {ROLE_LABEL[s.role]} {s.position} of {s.of}"
+    )
+    if occupant is None:
+        return f"{where}: {STATUS_LABEL['open']}"
+    ref = member_ref(occupant)
+    parts = ref.display_name.split()
+    short = f"{parts[0]} {parts[-1][0]}." if len(parts) > 1 else ref.display_name
+    state = f"{review.type_name}: {review.status}" if review else STATUS_LABEL[status]
+    return f"{where}: {short} ({ref.initials}), {state}"
+
+
+def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
+    positions = list(
+        db.execute(
+            select(GroupPosition)
+            .where(GroupPosition.group_id == group.id)
+            .order_by(GroupPosition.seat_index)
+        ).scalars()
+    )
+    users = users_by_id(db, {p.user_id for p in positions if p.user_id})
+    reviews = _latest_reviews(db, group.id)
+    types = {t.id: t for t in db.execute(select(ReviewType)).scalars()}
+    seats: list[SeatView] = []
+    mine: int | None = None
+    for p in positions:
+        s = seat(p.seat_index)
+        occupant = users.get(p.user_id) if p.user_id else None
+        review = None
+        if occupant is not None and occupant.id in reviews:
+            r = reviews[occupant.id]
+            review = SeatReview(type_name=types[r.review_type_id].name, status=r.status)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+        if occupant is not None and occupant.id == viewer.id:
+            mine = p.seat_index
+        seats.append(
+            SeatView(
+                index=p.seat_index,
+                role=s.role,
+                branch=s.branch,
+                tier=s.tier,
+                position=s.position,
+                of=s.of,
+                status=p.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+                occupant=member_ref(occupant) if occupant else None,
+                review=review,
+                accessible_label=seat_label(p.seat_index, occupant, p.status, review),
+            )
+        )
+    return BoardView(group=group_ref(db, group), seats=seats, my_seat_index=mine)
+
+
+# ---------------------------------------------------------------- member card
+
+
+def _visible(setting: str, *, viewer_is_target: bool, same_group: bool) -> bool:
+    """`private`: only the member; `group`: their board; `members`: any member who can open the card."""
+    if viewer_is_target:
+        return True
+    return setting == "members" or (setting == "group" and same_group)
+
+
+def member_card(db: Session, viewer: User, target_id: uuid.UUID) -> MemberCard:
+    """The one place another member's contact details are read (PRD §7.2)."""
+    target = db.get(User, target_id)
+    if target is None or target.account_status != "active":
+        raise ApiError(404, "That member wasn't found.")
+    target_seat = seat_of(db, target.id)
+    viewer_seat = seat_of(db, viewer.id)
+    same_group = (
+        target_seat is not None
+        and viewer_seat is not None
+        and target_seat.group_id == viewer_seat.group_id
+    )
+    privacy = db.get(ProfilePrivacy, target.id) or ProfilePrivacy(
+        phone_visibility="private",
+        whatsapp_visibility="private",
+        email_visibility="private",
+        country_visibility="private",
+        directory_listed=False,
+    )
+    itself = viewer.id == target.id
+    allowed = itself or same_group or viewer.role in STAFF or privacy.directory_listed
+    if target_seat is not None and not allowed:
+        allowed = can_view_group(db, viewer, target_seat.group_id)
+    if not allowed:
+        raise ApiError(404, "That member wasn't found.")
+
+    contact_row = db.get(UserContact, target.id)
+    contact = MemberContact()
+    if contact_row is not None:
+        phone = decrypt(contact_row.phone_ciphertext)
+        whatsapp = decrypt(contact_row.whatsapp_ciphertext)
+        if phone and _visible(
+            privacy.phone_visibility, viewer_is_target=itself, same_group=same_group
+        ):
+            contact.phone = display_phone(phone)
+        if whatsapp and _visible(
+            privacy.whatsapp_visibility, viewer_is_target=itself, same_group=same_group
+        ):
+            contact.whatsapp_url = whatsapp_url(whatsapp)
+    if _visible(privacy.email_visibility, viewer_is_target=itself, same_group=same_group):
+        contact.email = target.email
+
+    group = db.get(CommunityGroup, target_seat.group_id) if target_seat else None
+    level = db.get(CommunityLevel, target.current_level_id) if target.current_level_id else None
+    return MemberCard(
+        member_id=target.id,
+        display_name=target.display_name,
+        username=target.username,
+        initials=initials(target.display_name),
+        role=seat(target_seat.seat_index).role if target_seat else None,
+        level={"code": level.code, "display_name": level.display_name} if level else None,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+        group=group_ref(db, group) if group else None,
+        seat_status=target_seat.status if target_seat else None,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+        country=target.country
+        if _visible(privacy.country_visibility, viewer_is_target=itself, same_group=same_group)
+        else None,
+        contact=contact,
+    )
+
+
+# ---------------------------------------------------------------- groups and seats
+
+
+def create_group(
+    db: Session, *, name: str, level_code: str, actor: uuid.UUID | None, reason: str
+) -> CommunityGroup:
+    level = db.execute(
+        select(CommunityLevel).where(CommunityLevel.code == level_code)
+    ).scalar_one_or_none()
+    if level is None:
+        raise ApiError(
+            422, "Unknown level.", fields={"level_code": "Choose one of the five levels."}
+        )
+    group = CommunityGroup(level_id=level.id, name=name, created_by=actor)
+    db.add(group)
+    db.flush()
+    for index in range(1, 16):
+        db.add(GroupPosition(group_id=group.id, seat_index=index))
+    db.add(ChatChannel(group_id=group.id, name=f"{name} chat"))
+    audit.record(
+        db,
+        actor=actor,
+        action="group.create",
+        target_type="group",
+        target_id=group.id,
+        reason=reason,
+        metadata={"level": level.code},
+    )
+    return group
+
+
+def apply_assignment(
+    db: Session,
+    *,
+    group_id: uuid.UUID,
+    seat_index: int,
+    user_id: uuid.UUID | None,
+    actor: uuid.UUID | None,
+    approver: uuid.UUID | None,
+    reason: str,
+) -> None:
+    """Seat a member on an open seat, or vacate a seat. Only called after second-person approval
+    (or by the seed script). Never triggered by invitations or reviews (PRD §10, §12)."""
+    position = db.execute(
+        select(GroupPosition)
+        .where(GroupPosition.group_id == group_id, GroupPosition.seat_index == seat_index)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if position is None:
+        raise ApiError(404, "That seat wasn't found.")
+    group = db.get(CommunityGroup, group_id)
+    assert group is not None
+    if user_id is None:
+        if position.user_id is None:
+            raise ApiError(409, "That seat is already open.")
+        previous = position.user_id
+        position.user_id = None
+        position.status = "open"
+        position.assigned_at = None
+        db.add(
+            StatusEvent(
+                subject_user_id=previous,
+                event_type="seat.vacated",
+                old_status=str(seat_index),
+                new_status=None,
+                actor_user_id=actor,
+                reason=reason,
+            )
+        )
+        notify(db, previous, "group.vacated", board=group.name)
+        audit.record(
+            db,
+            actor=actor,
+            approver=approver,
+            action="seat.vacate",
+            target_type="group",
+            target_id=group_id,
+            reason=reason,
+            metadata={"seat": seat_index, "member": str(previous)},
+        )
+        return
+    if position.user_id is not None:
+        raise ApiError(409, "That seat is already taken.")
+    member = db.get(User, user_id)
+    if member is None or member.account_status != "active":
+        raise ApiError(
+            422, "That member can't be seated.", fields={"member_id": "Choose an active member."}
+        )
+    position.user_id = user_id
+    position.status = "pending"
+    position.assigned_at = now()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ApiError(409, "That member already has a seat. Vacate it first.") from exc
+    db.add(
+        StatusEvent(
+            subject_user_id=user_id,
+            event_type="seat.assigned",
+            old_status=None,
+            new_status=str(seat_index),
+            actor_user_id=actor,
+            reason=reason,
+        )
+    )
+    notify(db, user_id, "group.assigned", board=group.name, role=ROLE_LABEL[seat(seat_index).role])
+    audit.record(
+        db,
+        actor=actor,
+        approver=approver,
+        action="seat.assign",
+        target_type="group",
+        target_id=group_id,
+        reason=reason,
+        metadata={"seat": seat_index, "member": str(user_id)},
+    )

@@ -108,6 +108,9 @@ def api(database: Database) -> Iterator[Api]:
         with factory() as session:
             yield session
 
+    from app.config import get_settings
+
+    get_settings().trusted_proxies = ["testclient"]  # the test client's peer name
     app = create_app()
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_mailer] = lambda: outbox
