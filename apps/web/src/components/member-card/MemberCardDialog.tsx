@@ -79,16 +79,16 @@ export function MemberCardDialog({
           </div>
 
           <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-xl bg-ink/60 p-3">
+            <div className="border-t border-line pt-3">
               <dt className="text-xs text-muted">Board</dt>
               <dd className="mt-0.5">{card.group?.name ?? "Not assigned"}</dd>
             </div>
-            <div className="rounded-xl bg-ink/60 p-3">
+            <div className="border-t border-line pt-3">
               <dt className="text-xs text-muted">Status</dt>
               <dd className="mt-0.5">{card.seat_status ? STATUS_LABEL[card.seat_status] : "—"}</dd>
             </div>
             {card.country ? (
-              <div className="col-span-2 rounded-xl bg-ink/60 p-3">
+              <div className="col-span-2 border-t border-line pt-3">
                 <dt className="text-xs text-muted">Country</dt>
                 <dd className="mt-0.5">{card.country}</dd>
               </div>
@@ -100,28 +100,28 @@ export function MemberCardDialog({
             <ul className="grid gap-2">
               {contact.whatsapp_url ? (
                 <li>
-                  <a href={contact.whatsapp_url} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center gap-3 rounded-xl bg-ink/60 px-4 hover:bg-ink">
+                  <a href={contact.whatsapp_url} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center gap-3 border-b border-line hover:text-accent">
                     <MessageIcon /> <span>Message on WhatsApp</span>
                   </a>
                 </li>
               ) : null}
               {contact.phone ? (
                 <li>
-                  <a href={`tel:${contact.phone.replace(/\s+/g, "")}`} className="flex min-h-12 items-center gap-3 rounded-xl bg-ink/60 px-4 hover:bg-ink">
+                  <a href={`tel:${contact.phone.replace(/\s+/g, "")}`} className="flex min-h-12 items-center gap-3 border-b border-line hover:text-accent">
                     <PhoneIcon /> <span>{contact.phone}</span>
                   </a>
                 </li>
               ) : null}
               {contact.email ? (
                 <li>
-                  <a href={`mailto:${contact.email}`} className="flex min-h-12 items-center gap-3 rounded-xl bg-ink/60 px-4 hover:bg-ink">
+                  <a href={`mailto:${contact.email}`} className="flex min-h-12 items-center gap-3 border-b border-line hover:text-accent">
                     <MailIcon /> <span className="truncate">{contact.email}</span>
                   </a>
                 </li>
               ) : null}
             </ul>
           ) : (
-            <p className="flex items-center gap-3 rounded-xl bg-ink/60 px-4 py-3 text-sm text-muted">
+            <p className="flex items-center gap-3 border-t border-line py-3 text-sm text-muted">
               <LockIcon /> {card.display_name.split(" ")[0]} hasn’t shared contact details with you.
             </p>
           )}

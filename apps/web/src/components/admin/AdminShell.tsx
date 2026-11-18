@@ -53,7 +53,7 @@ export function AdminShell({ admin, name, role, children }: { admin: boolean; na
           <Link href="/home" className="flex min-h-11 items-center rounded-full px-4 text-sm font-medium text-muted hover:bg-ink hover:text-fg">
             ← Back to member site
           </Link>
-          <div className="flex items-center justify-between gap-2 rounded-full bg-ink py-1 pr-1 pl-4">
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
             <span className="min-w-0 truncate text-sm">
               {name} <span className="text-muted">· {role.replace("_", " ")}</span>
             </span>

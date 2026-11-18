@@ -44,7 +44,7 @@ export function ReviewQueue({ items }: { items: Review[] }) {
       ) : null}
       <ul className="grid gap-3">
         {items.map((r) => (
-          <li key={r.id} className="rounded-2xl bg-ink p-4">
+          <li key={r.id} className="border-b border-line py-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="font-semibold">

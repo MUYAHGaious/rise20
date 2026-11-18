@@ -84,7 +84,7 @@ export default async function AdminBoardPage(props: PageProps<"/admin/boards/[id
           {g.reviewers.length > 0 ? (
             <ul className="mb-4 grid gap-2">
               {g.reviewers.map((r) => (
-                <li key={r.member_id} className="flex items-center justify-between gap-3 rounded-xl bg-ink px-4 py-2">
+                <li key={r.member_id} className="flex items-center justify-between gap-3 border-b border-line py-2">
                   <span>{r.display_name}</span>
                   <RemoveReviewer groupId={g.id} memberId={r.member_id} name={r.display_name} />
                 </li>

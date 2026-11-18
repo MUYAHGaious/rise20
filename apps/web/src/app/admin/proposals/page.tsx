@@ -58,7 +58,7 @@ export default async function ProposalsPage(props: PageProps<"/admin/proposals">
                   </div>
                   <Pill tone={p.status === "applied" ? "good" : p.status === "pending" ? "warn" : "neutral"}>{p.status}</Pill>
                 </div>
-                <p className="mt-3 rounded-xl bg-ink px-4 py-3">Reason: {p.reason}</p>
+                <p className="mt-3 border-l-2 border-line-strong pl-4">Reason: {p.reason}</p>
                 {p.reviewed_by ? (
                   <p className="mt-2 text-sm text-muted">
                     Reviewed by {p.reviewed_by.display_name} on {when(p.reviewed_at)}

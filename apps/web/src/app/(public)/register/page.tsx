@@ -38,7 +38,7 @@ export default async function RegisterPage(props: PageProps<"/register">) {
       {valid && token ? (
         <>
           {expiresAt ? (
-            <p className="mb-4 rounded-2xl bg-ink px-4 py-3 text-sm">
+            <p className="mb-6 border-l-2 border-gold pl-4 text-sm">
               Your invitation is valid until{" "}
               <strong>
                 {new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short", timeZone: "Africa/Douala" }).format(new Date(expiresAt))}
@@ -49,7 +49,7 @@ export default async function RegisterPage(props: PageProps<"/register">) {
           <RegisterForm token={token} />
         </>
       ) : (
-        <div role="status" className="rounded-2xl bg-ink p-5">
+        <div role="status" className="border-l-2 border-gold py-1 pl-4">
           <h2 className="font-display text-lg font-semibold">{token ? "This invitation can’t be used" : "You need an invitation"}</h2>
           <p className="mt-1 text-muted">
             {token

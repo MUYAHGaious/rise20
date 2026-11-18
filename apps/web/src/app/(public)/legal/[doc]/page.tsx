@@ -59,7 +59,7 @@ export default async function LegalPage(props: PageProps<"/legal/[doc]">) {
         <Link href="/" className="inline-block">
           <Logo size={38} />
         </Link>
-        <article className="mt-6 rounded-[1.75rem] bg-surface p-6 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5 sm:p-8">
+        <article className="mt-10">
           <p className="mb-4 w-fit rounded-full bg-gold px-3 py-1 text-sm font-semibold text-on-gold">Draft, pending legal review</p>
           <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
           <p className="mt-2 text-muted">This outline shows what the final text will cover. The wording comes from the RISE 20 team after legal review.</p>

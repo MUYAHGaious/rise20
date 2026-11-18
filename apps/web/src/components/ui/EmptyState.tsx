@@ -18,7 +18,7 @@ export function EmptyState({
   return (
     <div
       role={tone === "error" ? "alert" : undefined}
-      className={`flex flex-col items-center rounded-[1.5rem] bg-surface px-6 py-10 text-center ring-1 ${tone === "error" ? "ring-declined" : "ring-navy/5"}`}
+      className="flex flex-col items-center px-6 py-14 text-center"
     >
       <Emblem name={emblem} size={64} dim={tone === "empty"} />
       <h2 className="mt-4 font-display text-xl font-semibold tracking-tight">{title}</h2>
@@ -30,5 +30,5 @@ export function EmptyState({
 
 /** Grey placeholder blocks shown while a screen loads. */
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={`skeleton rounded-2xl bg-ink ${className}`} />;
+  return <div aria-hidden="true" className={`skeleton rounded-md bg-ink ${className}`} />;
 }

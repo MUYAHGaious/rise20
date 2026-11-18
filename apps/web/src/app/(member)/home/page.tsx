@@ -48,30 +48,24 @@ export default async function HomePage() {
           <h1 className="font-display text-[2rem] leading-tight font-semibold tracking-tight">{firstName}</h1>
         </header>
 
-        <section aria-label={t("membership")} className="gold-card relative overflow-hidden rounded-[1.75rem] p-5">
-          <svg aria-hidden="true" focusable="false" viewBox="0 0 200 200" className="pointer-events-none absolute -top-10 -right-12 size-56 opacity-20">
-            {[30, 55, 80, 105].map((r) => (
-              <circle key={r} cx="100" cy="100" r={r} fill="none" stroke="#e7c16f" strokeWidth="1.5" />
-            ))}
-          </svg>
-          <Emblem name={LEVEL_EMBLEM[d.level?.code ?? ""] ?? "star"} size={88} className="absolute top-4 right-4 drop-shadow-[0_10px_14px_rgb(0_0_0/0.45)]" />
-          <div className="relative">
-            <p className="text-sm font-semibold">{t("member")}</p>
-            <p className="mt-6 font-display text-2xl font-bold tracking-tight">{d.display_name}</p>
-            <p className="text-sm font-medium opacity-80">{d.group?.name ?? "Not on a board yet"}</p>
-            <dl className="mt-6 grid grid-cols-3 gap-2">
+        <section aria-label={t("membership")} className="flex items-start gap-4 border-y border-line py-5">
+          <Emblem name={LEVEL_EMBLEM[d.level?.code ?? ""] ?? "star"} size={64} className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-xl font-bold tracking-tight">{d.display_name}</p>
+            <p className="text-sm text-muted">{d.group?.name ?? "Not on a board yet"}</p>
+            <dl className="mt-4 grid grid-cols-3 gap-2">
               <div>
-                <dt className="text-xs font-medium opacity-75">{t("level")}</dt>
-                <dd className="font-display text-base font-bold">{d.level?.display_name ?? t("noneYet")}</dd>
+                <dt className="text-xs text-muted">{t("level")}</dt>
+                <dd className="font-semibold">{d.level?.display_name ?? t("noneYet")}</dd>
               </div>
               <div>
-                <dt className="text-xs font-medium opacity-75">{t("role")}</dt>
-                <dd className="font-display text-base font-bold">{d.role ? tr(d.role) : t("noneYet")}</dd>
+                <dt className="text-xs text-muted">{t("role")}</dt>
+                <dd className="font-semibold">{d.role ? tr(d.role) : t("noneYet")}</dd>
               </div>
               <div>
-                <dt className="text-xs font-medium opacity-75">{t("status")}</dt>
-                <dd className="flex items-center gap-1 font-display text-base font-bold">
-                  {d.seat_status === "confirmed" ? <CheckIcon size={16} /> : null}
+                <dt className="text-xs text-muted">{t("status")}</dt>
+                <dd className="flex items-center gap-1 font-semibold">
+                  {d.seat_status === "confirmed" ? <CheckIcon size={16} className="text-success" /> : null}
                   {d.seat_status ? ts(d.seat_status) : t("noneYet")}
                 </dd>
               </div>
@@ -84,7 +78,7 @@ export default async function HomePage() {
             {SHORTCUTS.map((q) => (
               <li key={q.href}>
                 <Link href={q.href} className="group flex flex-col items-center gap-2 rounded-2xl py-1 text-xs font-medium text-muted hover:text-fg">
-                  <span className="grid size-14 place-items-center rounded-full bg-surface text-accent ring-1 ring-navy/5 group-hover:bg-panel">
+                  <span className="grid size-12 place-items-center rounded-full text-accent ring-1 ring-line group-hover:ring-line-strong">
                     <q.icon size={22} />
                   </span>
                   {t(q.label)}
@@ -101,10 +95,8 @@ export default async function HomePage() {
 
       <div className="grid content-start gap-6">
         {d.group ? (
-          <Link href="/board" className="flex items-center gap-4 rounded-card bg-surface p-5 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5 hover:bg-ink">
-            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-ink/70 text-accent">
-              <BoardIcon size={22} />
-            </span>
+          <Link href="/board" className="flex items-center gap-4 border-t border-line pt-5 hover:text-accent">
+            <BoardIcon size={26} className="shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
               <span className="block font-display text-lg font-semibold tracking-tight">{d.group.name}</span>
               <span className="block text-sm text-muted">{d.unread_chat > 0 ? `${d.unread_chat} new chat messages` : "Open your board"}</span>

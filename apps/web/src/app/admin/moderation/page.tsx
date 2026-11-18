@@ -69,7 +69,7 @@ export default async function ModerationPage(props: PageProps<"/admin/moderation
                 </div>
                 <Pill tone={r.status === "open" ? "warn" : r.status === "actioned" ? "good" : "neutral"}>{r.status}</Pill>
               </div>
-              {r.target_message_excerpt ? <blockquote className="mt-3 rounded-xl bg-ink px-4 py-3 whitespace-pre-wrap">{r.target_message_excerpt}</blockquote> : null}
+              {r.target_message_excerpt ? <blockquote className="mt-3 border-l-2 border-line-strong pl-4 whitespace-pre-wrap">{r.target_message_excerpt}</blockquote> : null}
               {r.details ? <p className="mt-2 text-sm">Reporter’s note: {r.details}</p> : null}
               {r.status !== "open" ? (
                 <p className="mt-3 text-sm text-muted">

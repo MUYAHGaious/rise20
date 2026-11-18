@@ -43,7 +43,7 @@ export default async function AdminSupportPage(props: PageProps<"/admin/support"
                 </div>
                 <Pill tone={r.status === "resolved" ? "good" : r.status === "in_progress" ? "gold" : "warn"}>{STATUS[r.status]}</Pill>
               </div>
-              <p className="mt-3 rounded-xl bg-ink px-4 py-3 whitespace-pre-wrap">{r.body}</p>
+              <p className="mt-3 border-l-2 border-line-strong pl-4 whitespace-pre-wrap">{r.body}</p>
               {r.handled_by ? (
                 <p className="mt-2 text-sm text-muted">
                   Handled by {r.handled_by.display_name}

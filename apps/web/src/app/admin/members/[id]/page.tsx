@@ -57,7 +57,7 @@ export default async function MemberDetailPage(props: PageProps<"/admin/members/
           {m.recent_status_events.length > 0 ? (
             <ul className="grid gap-2 text-sm">
               {m.recent_status_events.map((e, i) => (
-                <li key={i} className="rounded-xl bg-ink px-3 py-2">
+                <li key={i} className="border-b border-line py-2">
                   <span className="font-mono text-xs">{e.event_type}</span>
                   {e.new_status ? <span> → {e.new_status}</span> : null}
                   <span className="block text-muted">

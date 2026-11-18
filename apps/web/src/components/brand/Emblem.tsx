@@ -96,14 +96,14 @@ export function Emblem({
     >
       <defs>
         <linearGradient id={`${id}-gold`} x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#f8e7bb" />
+          <stop offset="0" stopColor="#e7c16f" />
           <stop offset="0.450" stopColor="#e7c16f" />
-          <stop offset="1" stopColor="#b3862f" />
+          <stop offset="1" stopColor="#e7c16f" />
         </linearGradient>
         <linearGradient id={`${id}-navy`} x1="14" y1="12" x2="50" y2="54" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#2a4168" />
+          <stop offset="0" stopColor="#101b30" />
           <stop offset="0.600" stopColor="#101b30" />
-          <stop offset="1" stopColor="#0b1220" />
+          <stop offset="1" stopColor="#101b30" />
         </linearGradient>
       </defs>
       {/* Gold seal */}

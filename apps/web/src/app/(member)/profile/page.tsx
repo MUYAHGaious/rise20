@@ -17,13 +17,13 @@ export default async function ProfilePage() {
   return (
     <>
       <h1 className="sr-only">Profile</h1>
-      <section aria-label="Your account" className="gold-card mb-5 flex items-center gap-4 rounded-[1.75rem] p-5 sm:p-6">
-        <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-full bg-white/10 font-display text-xl font-bold text-gold ring-2 ring-gold">
+      <section aria-label="Your account" className="mb-6 flex items-center gap-4">
+        <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-full bg-navy font-display text-xl font-bold text-gold">
           {me.initials}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-2xl font-bold tracking-tight">{me.display_name}</p>
-          <p className="truncate text-white/75">
+          <p className="truncate font-display text-3xl font-bold tracking-tight">{me.display_name}</p>
+          <p className="truncate text-muted">
             @{me.username}
             {me.level ? `, ${me.level.display_name} level` : ""}
           </p>

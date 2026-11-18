@@ -165,7 +165,7 @@ export function AppShell({
           {collapsed ? null : <LocaleSwitch />}
           <ThemeToggle labels={themeLabels} />
         </div>
-        <div className={`flex items-center gap-3 rounded-full bg-ink p-2 ${collapsed ? "justify-center" : ""}`}>
+        <div className={`flex items-center gap-3 border-t border-line pt-4 ${collapsed ? "justify-center" : ""}`}>
           <span className="gold-card grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold shadow-none" aria-hidden="true">
             {member.initials}
           </span>
@@ -192,10 +192,10 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Phone and tablet: floating pill bar with four destinations plus More */}
+      {/* Phone and tablet: a flat bottom bar with four destinations plus More */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-[1.75rem] bg-surface/95 px-2 shadow-[0_14px_40px_-10px_rgb(16_27_48/0.35)] ring-1 ring-navy/10 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="grid grid-cols-5">
           {items

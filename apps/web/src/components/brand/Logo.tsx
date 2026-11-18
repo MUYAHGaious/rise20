@@ -11,14 +11,14 @@ export function LogoMark({ size = 36, className = "" }: { size?: number; classNa
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" focusable="false" className={`shrink-0 ${className}`}>
       <defs>
         <linearGradient id={`${id}-g`} x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#f8e7bb" />
+          <stop offset="0" stopColor="#e7c16f" />
           <stop offset="0.500" stopColor="#e7c16f" />
-          <stop offset="1" stopColor="#b3862f" />
+          <stop offset="1" stopColor="#e7c16f" />
         </linearGradient>
         <linearGradient id={`${id}-n`} x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#2a4168" />
+          <stop offset="0" stopColor="#101b30" />
           <stop offset="0.600" stopColor="#101b30" />
-          <stop offset="1" stopColor="#0b1220" />
+          <stop offset="1" stopColor="#101b30" />
         </linearGradient>
       </defs>
       <rect x="2" y="2" width="44" height="44" rx="13" fill={`url(#${id}-n)`} />

@@ -60,7 +60,7 @@ function ErrorSummary({ errors, message }: { errors: Errors; message?: string | 
 
 function Done({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
-    <div role="status" className="rounded-2xl bg-ink p-5">
+    <div role="status" className="border-l-2 border-gold py-1 pl-4">
       <h2 className="font-display text-lg font-semibold">{title}</h2>
       <p className="mt-1 text-muted">{text}</p>
       {children}

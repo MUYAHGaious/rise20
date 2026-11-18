@@ -125,7 +125,7 @@ function SeatButton({ seat, mine, onOpen }: { seat: SeatView; mine: boolean; onO
 }
 
 const STATUS_ORDER: SeatStatus[] = ["confirmed", "pending", "declined", "open"];
-const PANEL = "rounded-[1.75rem] bg-surface shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5";
+const PANEL = "border-t border-line";
 
 function sampleSeat(status: SeatStatus): SeatView {
   return {
@@ -169,7 +169,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
     const guide = tiers[0]?.[0]?.occupant;
     const branchFilled = tiers.flat().filter((s) => s.occupant).length;
     return (
-      <section aria-labelledby={`${headingId}-${branch}`} className="rounded-3xl bg-ink/70 px-2 pt-4 pb-5">
+      <section aria-labelledby={`${headingId}-${branch}`} className="border-t border-line px-2 pt-4 pb-5">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-2 px-3">
           <h3 id={`${headingId}-${branch}`} className="font-display text-base font-semibold tracking-tight">
             {title}
@@ -202,29 +202,29 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
   return (
     <section aria-labelledby={headingId} className="grid gap-5 lg:gap-6">
       {/* Summary header: the strong element of this page */}
-      <div className="gold-card relative overflow-hidden rounded-[1.75rem] p-5 sm:p-6">
+      <div className="relative">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="flex items-center gap-2 text-sm font-medium text-white/75">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted">
               <span className="live-dot size-2 rounded-full bg-gold" aria-hidden="true" />
               Live
             </p>
             <h2 id={headingId} className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
               {board.group.name}
             </h2>
-            <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-white/10 py-1 pr-3 pl-1.5 text-sm font-medium ring-1 ring-white/15">
+            <p className="mt-2 inline-flex items-center gap-2 rounded-full py-1 pr-3 pl-1.5 text-sm font-medium ring-1 ring-line">
               <Emblem name={LEVEL_EMBLEM[board.group.level.code] ?? "star"} size={26} />
               {board.group.level.display_name} level
             </p>
           </div>
-          <div role="group" aria-label="Board view" className="inline-flex rounded-full bg-white/10 p-1 ring-1 ring-white/15">
+          <div role="group" aria-label="Board view" className="inline-flex rounded-full p-1 ring-1 ring-line">
             {(["tree", "list"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => setView(v)}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ${view === v ? "bg-white text-on-gold" : "text-white hover:bg-white/10"}`}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ${view === v ? "bg-navy text-white" : "text-muted hover:text-fg"}`}
               >
                 {v === "tree" ? <GridIcon size={16} /> : <ListIcon size={16} />}
                 {v === "tree" ? "Board" : "List"}
@@ -237,13 +237,13 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
             <p className="font-medium">
               <NumberFlow value={board.seats.filter((s) => s.status === "confirmed").length} /> confirmed, {filled} of 15 filled
             </p>
-            <p className="text-white/75">{15 - filled} open</p>
+            <p className="text-muted">{15 - filled} open</p>
           </div>
           <div aria-hidden="true" className="mt-2 grid grid-cols-[repeat(15,minmax(0,1fr))] gap-1">
             {board.seats.map((s) => (
               <span
                 key={s.index}
-                className={`h-2 rounded-full transition-colors duration-700 ${s.status === "confirmed" ? "bg-gold" : s.occupant ? "bg-gold/45" : "bg-white/15"}`}
+                className={`h-2 rounded-full transition-colors duration-700 ${s.status === "confirmed" ? "bg-gold" : s.occupant ? "bg-gold/45" : "bg-line"}`}
               />
             ))}
           </div>
@@ -251,7 +251,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
       </div>
 
       {/* The board itself */}
-      <div className={`min-w-0 p-3 sm:p-5 lg:p-8 ${PANEL}`}>
+      <div className={`min-w-0 pt-6 ${PANEL}`}>
         <div role="status" className={announcement ? "toast-in mx-auto mb-3 flex w-fit items-center gap-3 rounded-full bg-navy py-1.5 pr-5 pl-2 text-sm font-medium text-white" : "sr-only"}>
           {announcement ? <LottiePlayer name="medal" className="size-10 shrink-0" /> : null}
           {announcement ?? ""}
@@ -281,7 +281,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
       {/* Side panel: your position, status counts, chat */}
       <aside className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-start">
         {mine ? (
-          <section aria-label="Your position" className={`p-5 ${PANEL}`}>
+          <section aria-label="Your position" className={`pt-5 ${PANEL}`}>
             <h3 className="font-display text-lg font-semibold tracking-tight">Your position</h3>
             <div className="mt-4 flex items-center gap-4">
               <SeatCircle seat={mine} size="lg" />
@@ -293,12 +293,12 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
               </div>
             </div>
             <dl className="mt-4 grid gap-2 text-sm">
-              <div className="flex justify-between gap-3 rounded-2xl bg-ink px-4 py-3">
+              <div className="flex justify-between gap-3 border-b border-line py-3">
                 <dt className="text-muted">Status</dt>
                 <dd className="font-semibold">{STATUS_LABEL[mine.status]}</dd>
               </div>
               {mine.review ? (
-                <div className="flex justify-between gap-3 rounded-2xl bg-ink px-4 py-3">
+                <div className="flex justify-between gap-3 border-b border-line py-3">
                   <dt className="text-muted">Review</dt>
                   <dd className="font-semibold">{mine.review.type_name}</dd>
                 </div>
@@ -307,7 +307,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
           </section>
         ) : null}
 
-        <section aria-label="Positions by status" className={`p-5 ${PANEL}`}>
+        <section aria-label="Positions by status" className={`pt-5 ${PANEL}`}>
           <h3 className="font-display text-lg font-semibold tracking-tight">Positions by status</h3>
           <ul className="mt-3 grid gap-1">
             {STATUS_ORDER.map((st) => (
@@ -322,7 +322,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
           </ul>
         </section>
 
-        <Link href={chatHref} className={`flex items-center gap-4 p-5 hover:bg-ink sm:col-span-2 lg:col-span-1 ${PANEL}`}>
+        <Link href={chatHref} className={`flex items-center gap-4 pt-5 hover:text-accent sm:col-span-2 lg:col-span-1 ${PANEL}`}>
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-navy text-gold">
             <ChatIcon size={22} />
           </span>

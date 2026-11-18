@@ -25,7 +25,7 @@ export function Card({
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <section className={`rounded-card bg-surface p-5 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5 ${className}`}>
+    <section className={`border-t border-line pt-5 ${className}`}>
       {title ? <Heading className="mb-4 font-display text-lg font-semibold tracking-tight text-fg">{title}</Heading> : null}
       {children}
     </section>

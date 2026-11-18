@@ -6,11 +6,11 @@ export default function NotFound() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-5 py-6">
       <Logo size={38} />
-      <section className="gold-card my-auto rounded-[2rem] p-8 text-center">
-        <BoardArt className="mx-auto w-full max-w-64 opacity-90" />
+      <section className="my-auto text-center">
+        <div className="mx-auto w-full max-w-64 bg-navy p-6"><BoardArt className="w-full" /></div>
         <h1 className="mt-6 font-display text-3xl font-bold tracking-tight">This page doesn’t exist</h1>
-        <p className="mx-auto mt-2 max-w-sm text-white/80">The link may be old, or the address may have a typo.</p>
-        <Link href="/home" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-gold px-7 font-semibold text-on-gold hover:bg-gold-soft">
+        <p className="mx-auto mt-2 max-w-sm text-muted">The link may be old, or the address may have a typo.</p>
+        <Link href="/home" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-navy px-7 font-semibold text-white hover:bg-navy-2">
           Go to Home
         </Link>
       </section>

@@ -12,9 +12,9 @@ export function BoardArt({ className = "" }: { className?: string }) {
     <svg viewBox="0 0 320 196" className={className} aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="320" y2="196" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#f8e7bb" />
+          <stop offset="0" stopColor="#e7c16f" />
           <stop offset="0.500" stopColor="#e7c16f" />
-          <stop offset="1" stopColor="#b3862f" />
+          <stop offset="1" stopColor="#e7c16f" />
         </linearGradient>
       </defs>
       <g fill="none" stroke={gold} strokeOpacity="0.400" strokeWidth="1.500" strokeLinecap="round">

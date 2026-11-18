@@ -148,7 +148,7 @@ export function PrivacyForm({ initial }: { initial: S["PrivacySettings"] }) {
           </div>
         </fieldset>
       ))}
-      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl bg-ink px-4 py-3">
+      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b border-line py-3">
         <span>
           <span className="block font-medium">List me in the member directory</span>
           <span className="block text-sm text-muted">Other members can find you by name.</span>
@@ -236,7 +236,7 @@ export function EmailPreferences({ initial }: { initial: S["NotificationPreferen
     <ul className="grid gap-2">
       {items.map((p) => (
         <li key={p.event_type}>
-          <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl bg-ink px-4 py-2">
+          <label className="flex min-h-11 items-center justify-between gap-4 border-b border-line py-2">
             <span>
               {PREF_LABEL[p.event_type] ?? p.event_type}
               {p.can_disable ? null : <span className="block text-xs text-muted">Always sent, for your security</span>}
@@ -307,7 +307,7 @@ export function Blocks({ items }: { items: S["MemberRef"][] }) {
   return (
     <ul className="grid gap-2">
       {items.map((m) => (
-        <li key={m.member_id} className="flex items-center justify-between gap-3 rounded-xl bg-ink px-4 py-2">
+        <li key={m.member_id} className="flex items-center justify-between gap-3 border-b border-line py-2">
           <span>{m.display_name}</span>
           <button
             type="button"

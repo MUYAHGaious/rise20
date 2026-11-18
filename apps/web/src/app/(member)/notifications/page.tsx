@@ -45,11 +45,11 @@ export default async function NotificationsPage() {
           {groups.map((g) => (
             <section key={g.title} aria-label={g.title}>
               <h2 className="mb-3 font-display text-lg font-semibold tracking-tight">{g.title}</h2>
-              <ul className="grid gap-3">
+              <ul className="divide-y divide-line border-y border-line">
                 {g.items.map((n) => (
                   <li
                     key={n.id}
-                    className={`flex items-start gap-4 rounded-[1.5rem] p-4 ring-1 ${n.read ? "bg-surface/70 ring-navy/5" : "bg-surface shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-gold"}`}
+                    className="flex items-start gap-4 py-4"
                   >
                     <Emblem name={EMBLEM[n.event_type] ?? "bell"} size={44} dim={n.read} />
                     <div className="min-w-0 flex-1">

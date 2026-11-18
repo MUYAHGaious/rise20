@@ -144,16 +144,16 @@ export function ChatRoom({
 
   return (
     <section aria-labelledby={titleId} className="flex h-[calc(100dvh-12.5rem)] flex-col lg:h-[calc(100dvh-7rem)]">
-      <header className="gold-card mb-3 flex items-center gap-4 rounded-[1.5rem] px-5 py-4">
+      <header className="flex items-center gap-4 border-b border-line pb-4">
         <div className="min-w-0 flex-1">
           <h1 id={titleId} className="truncate font-display text-xl font-bold tracking-tight">
             {channelName}
           </h1>
-          <p className="flex items-center gap-1.5 text-sm text-white/75">
+          <p className="flex items-center gap-1.5 text-sm text-muted">
             <LockIcon size={15} /> {members} members, private to this board
           </p>
         </div>
-        <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm ring-1 ring-white/15">
+        <span className="flex items-center gap-2 rounded-full px-3 py-1 text-sm ring-1 ring-line">
           <span className="live-dot size-2 rounded-full bg-gold" aria-hidden="true" /> Live
         </span>
       </header>
@@ -163,7 +163,7 @@ export function ChatRoom({
         role="log"
         aria-label={`Messages in ${channelName}`}
         tabIndex={0}
-        className="flex-1 overflow-y-auto rounded-[1.5rem] bg-surface p-4 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5 [overflow-anchor:auto]"
+        className="flex-1 overflow-y-auto py-4 [overflow-anchor:auto]"
       >
         {more ? (
           <button type="button" onClick={loadOlder} className="mx-auto mb-3 block min-h-11 rounded-full px-4 text-sm font-semibold text-accent hover:bg-ink">
@@ -236,7 +236,7 @@ export function ChatRoom({
         </p>
       ) : null}
 
-      <form onSubmit={send} className="mt-3 flex items-end gap-2 rounded-[1.75rem] bg-surface p-2 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/10">
+      <form onSubmit={send} className="flex items-end gap-2 border-t border-line pt-3">
         <label htmlFor="chat-draft" className="sr-only">
           Message
         </label>
@@ -253,7 +253,7 @@ export function ChatRoom({
             }
           }}
           placeholder="Write a message"
-          className="max-h-40 min-h-12 flex-1 resize-none rounded-[1.25rem] bg-transparent px-4 py-3 text-base text-fg placeholder:text-muted"
+          className="max-h-40 min-h-12 flex-1 resize-none rounded-[1.25rem] border border-line-strong bg-surface px-4 py-3 text-base text-fg placeholder:text-muted"
         />
         <button type="submit" disabled={!draft.trim()} className="grid size-12 shrink-0 place-items-center rounded-full bg-navy text-gold hover:bg-navy-2 disabled:opacity-40" aria-label="Send message">
           <SendIcon />

@@ -7,7 +7,6 @@ import type { components } from "@/lib/api/schema";
 import { api, errorMessage } from "@/lib/api/client";
 import { Card, formatWhen } from "@/components/ui/layout";
 import { InviteIcon } from "@/components/ui/icons";
-import { Emblem } from "@/components/brand/Emblem";
 
 type Invitation = components["schemas"]["InvitationOut"];
 
@@ -62,10 +61,9 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
 
   return (
     <>
-      <section className="gold-card relative mb-5 overflow-hidden rounded-[1.75rem] p-6 sm:p-8">
-        <Emblem name="star" size={96} className="absolute -top-2 -right-2 opacity-90 sm:top-4 sm:right-6" />
+      <section className="mb-8">
         <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Invite someone to join</h1>
-        <p className="mt-2 max-w-md text-white/80">Create a link, copy it and send it. It works once and expires 6 hours after you create it.</p>
+        <p className="mt-2 max-w-md text-muted">Create a link, copy it and send it. It works once and expires 6 hours after you create it.</p>
 
         {fresh ? (
           <div className="mt-5 grid max-w-xl gap-3">
@@ -78,14 +76,14 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
                 readOnly
                 value={fresh.url}
                 onFocus={(e) => e.currentTarget.select()}
-                className="min-h-12 min-w-0 flex-1 rounded-full bg-white/10 px-4 text-sm text-white ring-1 ring-white/25"
+                className="min-h-12 min-w-0 flex-1 rounded-full border border-line-strong bg-surface px-4 text-sm text-fg"
               />
-              <button type="button" onClick={copy} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-gold px-5 font-semibold text-on-gold hover:bg-gold-soft">
+              <button type="button" onClick={copy} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-navy px-5 font-semibold text-white hover:bg-navy-2">
                 {copied ? <Check size={18} weight="bold" aria-hidden /> : <Copy size={18} weight="bold" aria-hidden />}
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
-            <p className="text-sm text-white/80">Expires {formatWhen(fresh.expires)} (Douala time).</p>
+            <p className="text-sm text-muted">Expires {formatWhen(fresh.expires)} (Douala time).</p>
             <p role="status" className="sr-only">
               {copied ? "Link copied" : ""}
             </p>
@@ -96,7 +94,7 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
           type="button"
           onClick={create}
           disabled={busy}
-          className={`mt-5 inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-semibold ${fresh ? "bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/15" : "bg-gold text-on-gold hover:bg-gold-soft"}`}
+          className={`mt-5 inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-semibold ${fresh ? "border border-line-strong text-fg hover:bg-ink" : "bg-navy text-white hover:bg-navy-2"}`}
         >
           <InviteIcon /> {busy ? "Creating…" : fresh ? "Create another link" : "Create link"}
         </button>
@@ -112,7 +110,7 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
         {initial.length > 0 ? (
           <ul className="grid gap-3">
             {initial.map((l) => (
-              <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3">
+              <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3">
                 <div>
                   <p className="font-medium">Created {formatWhen(l.created_at)}</p>
                   <p className="text-sm text-muted">

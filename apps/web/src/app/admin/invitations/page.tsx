@@ -32,7 +32,7 @@ export default async function AdminInvitationsPage(props: PageProps<"/admin/invi
       <Panel title="Last 7 days">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {stats.map(([label, value]) => (
-            <div key={label} className="rounded-xl bg-ink px-4 py-3">
+            <div key={label} className="border-b border-line py-3">
               <dt className="text-sm text-muted">{label}</dt>
               <dd className="font-display text-2xl font-semibold tabular-nums">{value}</dd>
             </div>

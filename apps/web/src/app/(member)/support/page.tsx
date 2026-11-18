@@ -25,7 +25,7 @@ export default async function SupportPage() {
         <Card title="Help centre">
           <div className="grid gap-2">
             {HELP.map((h) => (
-              <details key={h.q} className="rounded-xl bg-ink px-4 py-3">
+              <details key={h.q} className="border-b border-line py-3">
                 <summary className="min-h-6 cursor-pointer font-medium">{h.q}</summary>
                 <p className="mt-2 text-muted">{h.a}</p>
               </details>
@@ -39,7 +39,7 @@ export default async function SupportPage() {
           <Card title="Your requests" className="lg:col-span-2">
             <ul className="grid gap-2">
               {data.items.map((r) => (
-                <li key={r.id} className="rounded-xl bg-ink px-4 py-3">
+                <li key={r.id} className="border-b border-line py-3">
                   <p className="font-medium">
                     {r.subject} <span className="text-sm text-muted">· {STATUS[r.status] ?? r.status}</span>
                   </p>

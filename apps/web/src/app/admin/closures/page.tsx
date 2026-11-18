@@ -39,7 +39,7 @@ export default async function ClosuresPage() {
                 </div>
                 <Pill tone={c.status === "pending" ? "warn" : c.status === "completed" ? "neutral" : "bad"}>{c.status}</Pill>
               </div>
-              {c.reason ? <p className="mt-3 rounded-xl bg-ink px-4 py-3">Member’s reason: {c.reason}</p> : null}
+              {c.reason ? <p className="mt-3 border-l-2 border-line-strong pl-4">Member’s reason: {c.reason}</p> : null}
               {c.processed_by ? (
                 <p className="mt-2 text-sm text-muted">
                   Processed by {c.processed_by.display_name} on {when(c.processed_at)}

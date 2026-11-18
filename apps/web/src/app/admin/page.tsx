@@ -10,7 +10,7 @@ const fmt = new Intl.NumberFormat("en-GB");
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-[1.5rem] bg-surface p-4 shadow-[0_10px_30px_-20px_rgb(16_27_48/0.35)] ring-1 ring-navy/5">
+    <div className="border-t border-line pt-4">
       <p className="text-sm text-muted">{label}</p>
       <p className="mt-1 font-display text-3xl font-semibold tabular-nums">{value}</p>
       {sub ? <p className="text-sm text-muted">{sub}</p> : null}
