@@ -343,3 +343,14 @@ def test_sign_in_from_a_new_device_raises_an_alert(api: Api) -> None:
     sign_in(api, body)  # unfamiliar browser
     events = [n["event_type"] for n in api.client.get("/api/v1/notifications").json()["items"]]
     assert events.count("security.new_sign_in") == 1
+
+
+def test_an_unconfirmed_sign_up_cannot_hold_a_phone_number(api: Api) -> None:
+    squatter = register(api)  # never confirmed
+    owner = register_and_verify(api, phone=squatter["phone"])
+    sign_in(api, owner)
+    late = api.client.post(
+        "/api/v1/auth/verify-email", json={"token": api.link_token(squatter["email"])}
+    )
+    assert late.status_code == 409
+    assert late.json()["error"]["code"] == "phone_taken"

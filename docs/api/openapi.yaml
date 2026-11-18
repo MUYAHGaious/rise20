@@ -2280,6 +2280,55 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/admin/members/{member_id}/release-device:
+    post:
+      operationId: adminReleaseDevice
+      tags:
+      - admin
+      summary: Allow one more account from this member's device (appeal)
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &id014
+              $ref: '#/components/schemas/RevokeRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id011
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
   /api/v1/admin/groups:
     get:
       operationId: adminListGroups
@@ -3134,8 +3183,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/RevokeRequest'
+            schema: *id014
       responses:
         '200':
           description: Success
@@ -3420,7 +3468,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id014
+              schema: &id015
                 $ref: '#/components/schemas/ReviewType'
         '401':
           description: Not signed in
@@ -3469,7 +3517,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id014
+              schema: *id015
         '401':
           description: Not signed in
           content:

@@ -94,3 +94,17 @@ def test_contract_file_loads_as_yaml() -> None:
     loaded = yaml.safe_load(Path(CONTRACT_PATH).read_text(encoding="utf-8"))
     assert loaded["openapi"].startswith("3.1")
     assert loaded["info"]["title"] == "RISE 20 API"
+
+
+def test_running_api_matches_the_contract() -> None:
+    """Every documented operation exists with the same method and path, and nothing undocumented."""
+    from app.main import API_PREFIX, create_app
+
+    served = {
+        (method, path.removeprefix(API_PREFIX), op["operationId"])
+        for path, item in create_app().openapi()["paths"].items()
+        for method, op in item.items()
+    }
+    documented = {(r.method, r.path, r.operation_id) for r in ROUTES}
+    assert sorted(documented - served) == []
+    assert sorted(served - documented) == []

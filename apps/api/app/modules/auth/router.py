@@ -4,6 +4,7 @@ Every answer that could reveal whether an email is registered is identical
 either way: same status, same message, and the same password-hashing work.
 """
 
+import ipaddress
 import uuid
 from datetime import timedelta
 from typing import Annotated
@@ -42,7 +43,7 @@ from app.schemas.auth import (
 )
 from app.schemas.common import Message
 from app.security import ratelimit
-from app.security.crypto import encrypt, lookup_hash
+from app.security.crypto import decrypt, encrypt, lookup_hash
 from app.security.passwords import hash_password, needs_rehash, password_problem, verify_password
 from app.security.phones import normalise_phone
 from app.security.sessions import Db, Member, clear_cookie, now, revoke_all, start_session
@@ -56,13 +57,13 @@ RESET_SENT = "If an account uses that address, we've sent a link to choose a new
 RESENT = "If that address needs confirming, we've sent a new link."
 
 
-def _ip_of(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    return (
-        forwarded.split(",")[-1].strip()
-        if forwarded
-        else (request.client.host if request.client else None)
-    )
+def _checked_ip(request: Request) -> str | None:
+    """The proxy-aware client address, or None if it isn't a real IP address."""
+    ip = _ip(request)
+    try:
+        return str(ipaddress.ip_network(ip, strict=False).network_address)
+    except ValueError:
+        return None
 
 
 def _ip(request: Request) -> str:
@@ -216,7 +217,15 @@ def register(
     else:
         owner = _phone_owner(db, phone)
         if owner is not None and (unconfirmed is None or owner != unconfirmed.id):
-            fields["phone"] = "This phone number is already used by another account."
+            holder = db.get(User, owner)
+            if holder is not None and holder.account_status == "pending_verification":
+                db.execute(
+                    update(UserContact)
+                    .where(UserContact.user_id == owner)
+                    .values(phone_lookup=None)
+                )
+            else:
+                fields["phone"] = "This phone number is already used by another account."
     username_owner = db.execute(
         select(User.id).where(func.lower(User.username) == body.username.lower())
     ).scalar_one_or_none()
@@ -335,6 +344,17 @@ def verify_email(body: VerifyEmailRequest, request: Request, db: Db) -> Message:
         return Message(message="Your email is confirmed. You can sign in.")
     if token.used_at is not None or token.expires_at <= now():
         raise ApiError(400, "This link has expired. Request a new one.", code="expired_token")
+    contact = db.get(UserContact, user.id)
+    phone = decrypt(contact.phone_ciphertext) if contact is not None else None
+    if contact is not None and phone is not None and contact.phone_lookup is None:
+        lookup = lookup_hash(phone, "phone")
+        if _phone_owner(db, phone) is not None:
+            raise ApiError(
+                409,
+                "This phone number was claimed by another account before you confirmed. Contact support.",
+                code="phone_taken",
+            )
+        contact.phone_lookup = lookup
     token.used_at = now()
     user.email_verified_at = now()
     if user.account_status == "pending_verification":
@@ -413,7 +433,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Db) -> S
     ).first()
     start_session(db, user, request, response, device_hash=device)
     if had_sessions and not seen_before:
-        where = _network(str(_ip_of(request))) if _ip_of(request) else None
+        where = _network(_checked_ip(request))
         notify(
             db,
             user.id,

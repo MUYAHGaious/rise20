@@ -762,6 +762,17 @@ ROUTES: tuple[RouteSpec, ...] = (
         errors=_ADMIN_ERRORS,
     ),
     _r(
+        "post",
+        "/admin/members/{member_id}/release-device",
+        "adminReleaseDevice",
+        "admin",
+        "Allow one more account from this member's device (appeal)",
+        "admin",
+        a.AdminMemberDetail,
+        request=a.RevokeRequest,
+        errors=_ADMIN_ERRORS,
+    ),
+    _r(
         "get",
         "/admin/groups",
         "adminListGroups",

@@ -243,6 +243,13 @@ def _own_message(db: Db, viewer: User, message_id: uuid.UUID) -> ChatMessage:
 @router.patch("/messages/{message_id}", response_model=MessageOut, operation_id="editMessage")
 def edit_message(message_id: uuid.UUID, body: MessageEdit, current: Member, db: Db) -> MessageOut:
     m = _own_message(db, current.user, message_id)
+    if chat_restricted(db, current.user.id):
+        raise ApiError(
+            403,
+            "A moderator has paused your chat access. Contact support if you think this is wrong.",
+            code="chat_restricted",
+        )
+    ratelimit.enforce(db, f"chat:user:{current.user.id}", limit=20, window=timedelta(minutes=1))
     if m.moderation_status != "visible":
         raise ApiError(409, "That message can't be edited any more.")
     m.body = body.body
