@@ -76,7 +76,7 @@ function SeatButton({ seat, mine, onOpen }: { seat: SeatView; mine: boolean; onO
       <span className="mt-1.5 block max-w-full truncate text-[11px] font-medium uppercase tracking-wider text-muted">
         {ROLE_LABEL[seat.role]}
       </span>
-      <span className={`block max-w-full truncate text-[13px] ${occupied ? "text-white" : "text-open"}`}>
+      <span className={`block max-w-full truncate text-[13px] ${occupied ? "text-fg" : "text-open"}`}>
         {nameLine}
       </span>
       <span className="sr-only">{seatDetails(seat, mine)}</span>
@@ -151,7 +151,7 @@ export function Board({ board, cards }: Props) {
     <section aria-labelledby={headingId} className="@container">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id={headingId} className="font-display text-2xl font-semibold text-white">
+          <h2 id={headingId} className="font-display text-2xl font-semibold text-fg">
             {board.group.name}
           </h2>
           <p className="text-sm text-muted">
@@ -166,7 +166,7 @@ export function Board({ board, cards }: Props) {
               aria-pressed={view === v}
               onClick={() => setView(v)}
               className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium ${
-                view === v ? "bg-gold text-ink" : "text-muted hover:text-white"
+                view === v ? "bg-navy text-white" : "text-muted hover:text-fg"
               }`}
             >
               {v === "tree" ? <GridIcon size={16} /> : <ListIcon size={16} />}
@@ -229,7 +229,7 @@ function BoardList({ board, onOpen }: { board: BoardView; onOpen: (s: SeatView, 
               <td className="px-3 py-2 text-muted">{s.branch === "centre" ? "Top" : s.branch === "left" ? "Left" : "Right"}</td>
               <td className="px-3 py-2">
                 {s.occupant ? (
-                  <button type="button" onClick={(e) => onOpen(s, e.currentTarget)} className="min-h-11 text-left font-medium text-gold underline-offset-4 hover:underline">
+                  <button type="button" onClick={(e) => onOpen(s, e.currentTarget)} className="min-h-11 text-left font-medium text-accent underline-offset-4 hover:underline">
                     {s.occupant.display_name}
                     {s.index === board.my_seat_index ? <span className="text-muted"> (you)</span> : null}
                   </button>

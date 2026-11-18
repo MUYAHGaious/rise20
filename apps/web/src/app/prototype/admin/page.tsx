@@ -51,15 +51,15 @@ export default function AdminOverviewPage() {
     <>
       <PrototypeBanner />
       <div className="lg:flex">
-        <nav aria-label="Administration" className="border-b border-line bg-ink-deep/60 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0 lg:p-4">
-          <p className="hidden px-3 pb-4 font-display text-xl font-bold text-gold lg:block">RISE 20 Admin</p>
+        <nav aria-label="Administration" className="border-b border-line bg-white lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0 lg:p-4">
+          <p className="hidden px-3 pb-4 font-display text-xl font-bold text-accent lg:block">RISE 20 Admin</p>
           <ul className="flex gap-1 overflow-x-auto px-3 py-2 lg:grid lg:px-0 lg:py-0">
             {SECTIONS.map((s, i) => (
               <li key={s} className="shrink-0">
                 <Link
                   href="/prototype/admin"
                   aria-current={i === 0 ? "page" : undefined}
-                  className={`flex min-h-11 items-center rounded-xl px-3 text-sm font-medium ${i === 0 ? "bg-panel text-gold" : "text-muted hover:bg-panel/60 hover:text-white"}`}
+                  className={`flex min-h-11 items-center rounded-xl px-3 text-sm font-medium ${i === 0 ? "bg-panel text-accent" : "text-muted hover:bg-panel/60 hover:text-fg"}`}
                 >
                   {s}
                 </Link>
@@ -97,7 +97,7 @@ export default function AdminOverviewPage() {
                       <p className="font-medium">{q.label}</p>
                       <p className="text-sm text-muted">{q.note}</p>
                     </div>
-                    <span className={`min-w-10 rounded-full px-3 py-1 text-center font-semibold tabular-nums ${q.value > 0 ? "bg-gold text-ink" : "bg-ink text-muted"}`}>
+                    <span className={`min-w-10 rounded-full px-3 py-1 text-center font-semibold tabular-nums ${q.value > 0 ? "bg-gold text-navy" : "bg-ink text-muted"}`}>
                       {q.value}
                     </span>
                   </li>

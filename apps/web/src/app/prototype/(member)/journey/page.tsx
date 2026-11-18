@@ -14,7 +14,7 @@ export default function JourneyPage() {
         <Card title="Levels">
           <JourneyProgress journey={journey} />
           <p className="mt-4">
-            You are at <span className="font-semibold text-gold">{current?.display_name}</span>. Level changes are
+            You are at <span className="font-semibold text-accent">{current?.display_name}</span>. Level changes are
             made by the RISE 20 team and appear in your history below.
           </p>
         </Card>

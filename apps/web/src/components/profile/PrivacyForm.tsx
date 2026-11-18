@@ -43,7 +43,7 @@ export function PrivacyForm({ initial }: { initial: PrivacySettings }) {
                   key={o.value}
                   htmlFor={id}
                   className={`relative flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-2 text-center text-sm font-medium has-focus-visible:outline-3 has-focus-visible:outline-gold ${
-                    checked ? "bg-gold text-ink" : "text-muted hover:text-white"
+                    checked ? "bg-navy text-white" : "text-muted hover:text-fg"
                   }`}
                 >
                   <input

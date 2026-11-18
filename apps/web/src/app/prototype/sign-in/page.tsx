@@ -13,7 +13,7 @@ export default function SignInPage() {
       footer={
         <>
           New here?{" "}
-          <Link href="/prototype/register" className="font-semibold text-gold underline-offset-4 hover:underline">
+          <Link href="/prototype/register" className="font-semibold text-accent underline-offset-4 hover:underline">
             Create an account
           </Link>
         </>
@@ -27,7 +27,7 @@ export default function SignInPage() {
         <div>
           <div className="flex items-baseline justify-between">
             <label htmlFor="password" className={labelClass}>Password</label>
-            <Link href="/prototype/sign-in" className="text-sm text-gold underline-offset-4 hover:underline">
+            <Link href="/prototype/sign-in" className="text-sm text-accent underline-offset-4 hover:underline">
               Forgot password?
             </Link>
           </div>

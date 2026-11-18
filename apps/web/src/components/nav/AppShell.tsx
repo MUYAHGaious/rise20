@@ -51,7 +51,7 @@ function badgeText(item: NavItem, badges: Badges): string {
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span aria-hidden="true" className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold leading-5 text-ink ring-2 ring-ink">
+    <span aria-hidden="true" className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold leading-5 text-navy ring-2 ring-white">
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -81,25 +81,25 @@ export function AppShell({
 
   return (
     <div className="lg:flex">
-      <a href="#main" className="sr-only z-50 rounded-full bg-gold px-4 py-2 text-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
+      <a href="#main" className="sr-only z-50 rounded-full bg-gold px-4 py-2 text-navy focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
 
       {/* Desktop: collapsible sidebar */}
       <nav
         aria-label="Main"
-        className={`sticky top-0 hidden h-dvh shrink-0 flex-col bg-ink-deep/50 py-5 ring-1 ring-white/5 transition-[width] lg:flex ${
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col bg-white py-5 ring-1 ring-navy/10 transition-[width] lg:flex ${
           collapsed ? "w-[76px] px-2.5" : "w-64 px-4"
         }`}
       >
         <div className={`mb-8 flex items-center ${collapsed ? "justify-center" : "justify-between pl-2"}`}>
-          {collapsed ? null : <span className="font-display text-xl font-bold tracking-tight text-gold">RISE 20</span>}
+          {collapsed ? null : <span className="font-display text-xl font-bold tracking-tight text-accent">RISE 20</span>}
           <button
             type="button"
             onClick={() => storeCollapsed(!collapsed)}
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-            className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface hover:text-white"
+            className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface hover:text-fg"
           >
             {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
           </button>
@@ -116,12 +116,12 @@ export function AppShell({
                   aria-label={collapsed ? `${item.label}${badgeText(item, badges)}` : undefined}
                   title={collapsed ? item.label : undefined}
                   className={`relative flex min-h-12 items-center gap-3 rounded-full px-4 text-[15px] font-medium ${
-                    active ? "bg-gold text-ink" : "text-muted hover:bg-surface hover:text-white"
+                    active ? "bg-navy text-white" : "text-muted hover:bg-surface hover:text-fg"
                   } ${collapsed ? "justify-center px-0" : ""}`}
                 >
                   <item.icon />
                   {collapsed ? (
-                    count > 0 ? <span aria-hidden="true" className="absolute top-2 right-3 size-2.5 rounded-full bg-gold ring-2 ring-ink" /> : null
+                    count > 0 ? <span aria-hidden="true" className="absolute top-2 right-3 size-2.5 rounded-full bg-gold ring-2 ring-white" /> : null
                   ) : (
                     <>
                       <span className="flex-1">{item.label}</span>
@@ -145,7 +145,7 @@ export function AppShell({
       <div className="min-w-0 flex-1">
         {/* Phone: slim top bar with the wordmark and the member's avatar */}
         <header className="flex items-center justify-between px-5 pt-4 lg:hidden">
-          <span className="font-display text-lg font-bold tracking-tight text-gold">RISE 20</span>
+          <span className="font-display text-lg font-bold tracking-tight text-accent">RISE 20</span>
           <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center rounded-full text-sm font-bold shadow-none">
             {member.initials}
             <span className="sr-only">, {member.name}, profile</span>
@@ -159,7 +159,7 @@ export function AppShell({
       {/* Phone and tablet: floating pill bar with four destinations plus More */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-[1.75rem] bg-[#16233b]/95 px-2 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.7)] ring-1 ring-white/10 backdrop-blur lg:hidden"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-[1.75rem] bg-white/95 px-2 shadow-[0_14px_40px_-10px_rgb(16_27_48/0.35)] ring-1 ring-navy/10 backdrop-blur lg:hidden"
       >
         <ul className="grid grid-cols-5">
           {items
@@ -172,9 +172,9 @@ export function AppShell({
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-white" : "text-muted"}`}
+                    className={`flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-navy" : "text-muted"}`}
                   >
-                    <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "bg-gold text-ink" : ""}`}>
+                    <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "bg-navy text-white" : ""}`}>
                       <item.icon size={21} />
                       {count > 0 ? (
                         <span className="absolute -top-1.5 right-0.5">
@@ -193,9 +193,9 @@ export function AppShell({
               type="button"
               onClick={() => more.current?.showModal()}
               aria-haspopup="dialog"
-              className={`flex min-h-[4.25rem] w-full flex-col items-center justify-center gap-1 text-[11px] font-medium ${moreActive ? "text-white" : "text-muted"}`}
+              className={`flex min-h-[4.25rem] w-full flex-col items-center justify-center gap-1 text-[11px] font-medium ${moreActive ? "text-navy" : "text-muted"}`}
             >
-              <span className={`grid h-8 w-14 place-items-center rounded-full ${moreActive ? "bg-gold text-ink" : ""}`}>
+              <span className={`grid h-8 w-14 place-items-center rounded-full ${moreActive ? "bg-navy text-white" : ""}`}>
                 <MoreIcon size={21} />
               </span>
               <span>More</span>
@@ -210,12 +210,12 @@ export function AppShell({
         onClick={(e) => {
           if (e.target === e.currentTarget) more.current?.close();
         }}
-        className="mt-auto mb-0 w-full max-w-full rounded-t-[1.75rem] bg-surface p-0 text-white ring-1 ring-white/10 lg:hidden"
+        className="mt-auto mb-0 w-full max-w-full rounded-t-[1.75rem] bg-surface p-0 text-fg ring-1 ring-navy/10 lg:hidden"
       >
         <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold">More</h2>
-            <button type="button" autoFocus onClick={() => more.current?.close()} aria-label="Close" className="grid size-11 place-items-center rounded-full bg-ink/60 text-muted hover:text-white">
+            <button type="button" autoFocus onClick={() => more.current?.close()} aria-label="Close" className="grid size-11 place-items-center rounded-full bg-ink/60 text-muted hover:text-fg">
               <CrossIcon size={18} />
             </button>
           </div>
@@ -225,9 +225,9 @@ export function AppShell({
                 <Link
                   href={item.href}
                   aria-current={isActive(item.href) ? "page" : undefined}
-                  className={`flex min-h-14 items-center gap-4 rounded-2xl px-3 font-medium ${isActive(item.href) ? "bg-gold text-ink" : "hover:bg-ink/50"}`}
+                  className={`flex min-h-14 items-center gap-4 rounded-2xl px-3 font-medium ${isActive(item.href) ? "bg-navy text-white" : "hover:bg-ink/50"}`}
                 >
-                  <span className={`grid size-10 place-items-center rounded-full ${isActive(item.href) ? "bg-ink/15" : "bg-ink/60 text-gold"}`}>
+                  <span className={`grid size-10 place-items-center rounded-full ${isActive(item.href) ? "bg-ink/15" : "bg-ink/60 text-accent"}`}>
                     <item.icon />
                   </span>
                   {item.label}

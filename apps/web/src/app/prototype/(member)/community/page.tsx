@@ -38,7 +38,7 @@ export default function CommunityPage() {
           <ul className="grid gap-3">
             {DIRECTORY.map((m) => (
               <li key={m.name} className="flex items-center gap-3">
-                <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-2 border-gold/70 bg-ink text-sm font-bold text-gold-soft">
+                <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-2 border-gold/70 bg-navy text-sm font-bold text-gold-soft">
                   {m.initials}
                 </span>
                 <div>

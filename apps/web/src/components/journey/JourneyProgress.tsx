@@ -18,16 +18,16 @@ export function JourneyProgress({ journey }: { journey: Journey }) {
             <span
               className={`relative grid size-8 place-items-center rounded-full text-xs font-bold ${
                 current
-                  ? "bg-gold text-ink ring-4 ring-gold/25"
+                  ? "bg-gold text-navy ring-4 ring-gold/25"
                   : done
-                    ? "bg-gold/85 text-ink"
+                    ? "bg-gold/85 text-navy"
                     : "border-2 border-line-strong bg-ink text-muted"
               }`}
               aria-hidden="true"
             >
               {done ? <CheckIcon size={14} /> : i + 1}
             </span>
-            <span className={`mt-2 text-[10px] font-semibold tracking-wider sm:text-xs ${current ? "text-gold" : "text-muted"}`}>
+            <span className={`mt-2 text-[10px] font-semibold tracking-wider sm:text-xs ${current ? "text-accent" : "text-muted"}`}>
               {level.display_name}
             </span>
             <span className="sr-only">, {STATE_TEXT[level.state]}</span>

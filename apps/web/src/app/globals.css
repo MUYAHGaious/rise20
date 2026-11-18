@@ -5,65 +5,73 @@
  * white 17.2:1, gold 10.0:1, muted 7.8:1, line-strong 4.1:1 (controls need 3:1).
  */
 @theme {
-  --color-ink: #101b30;
-  --color-ink-deep: #0b1220;
-  --color-panel: #22344d;
-  --color-panel-raised: #2b405d;
-  --color-line: #33496a;
-  --color-line-strong: #6b819f;
+  /* Light, institutional theme: white surfaces, navy as the strong colour, gold as accent.
+     Contrast on white: fg 16.6:1, muted 5.9:1, accent 5.4:1, line-strong 3.5:1. */
+  --color-navy: #101b30;
+  --color-navy-2: #22344d;
+  --color-fg: #101b30;
+  --color-ink: #eef2f8;
+  --color-ink-deep: #e6ebf4;
+  --color-panel: #ffffff;
+  --color-panel-raised: #f1f4fa;
+  --color-surface: #ffffff;
+  --color-line: #e1e7f0;
+  --color-line-strong: #7c8ca8;
   --color-gold: #e7c16f;
   --color-gold-soft: #f3dca8;
-  --color-text: #ffffff;
-  --color-muted: #9fb0c8;
-  --color-pending: #f5b942;
-  --color-declined: #f87171;
-  --color-declined-text: #ff8a80;
-  --color-open: #94a3b8;
-  --color-success: #6ee7b7;
+  --color-accent: #8a6417;
+  --color-text: #101b30;
+  --color-muted: #56657f;
+  --color-pending: #b7791f;
+  --color-declined: #dc2626;
+  --color-declined-text: #b91c1c;
+  --color-open: #7c8ca8;
+  --color-success: #047857;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sora), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
-  --color-surface: #18263f;
   --radius-card: 1.5rem;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html {
-  background: var(--color-ink);
+  background: #f4f6fb;
   color: var(--color-text);
   -webkit-text-size-adjust: 100%;
 }
 
 body {
-  /* Depth instead of a flat fill: a faint gold glow top-right, a lighter navy pool top-left. */
   background:
-    radial-gradient(60rem 28rem at 110% -10%, rgb(231 193 111 / 0.1), transparent 60%),
-    radial-gradient(48rem 30rem at -10% 0%, rgb(59 92 140 / 0.28), transparent 65%),
-    var(--color-ink);
+    radial-gradient(50rem 26rem at 100% -10%, rgb(231 193 111 / 0.16), transparent 60%),
+    radial-gradient(46rem 28rem at -10% -5%, rgb(34 52 77 / 0.1), transparent 65%),
+    #f4f6fb;
   background-attachment: fixed;
   color: var(--color-text);
   font-family: var(--font-sans);
 }
 
+/* The strong element: deep navy with a gold edge of light. Used for the member card and avatars. */
 .gold-card {
-  background: linear-gradient(135deg, #f6e2b3 0%, #e7c16f 42%, #c49a48 100%);
-  color: var(--color-ink);
-  box-shadow: 0 18px 40px -18px rgb(231 193 111 / 0.55);
+  background:
+    radial-gradient(18rem 12rem at 100% 0%, rgb(231 193 111 / 0.28), transparent 70%),
+    linear-gradient(135deg, #24395c 0%, #101b30 55%, #0b1220 100%);
+  color: #ffffff;
+  box-shadow: 0 22px 40px -22px rgb(16 27 48 / 0.7);
 }
 
 /* Visible focus on every interactive element, 3:1+ against navy. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 3px solid var(--color-gold);
+  outline: 3px solid #2f5fd0;
   outline-offset: 2px;
   border-radius: 0.5rem;
 }
 
 dialog::backdrop {
-  background: rgb(5 10 20 / 0.72);
+  background: rgb(16 27 48 / 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -75,4 +83,5 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
 

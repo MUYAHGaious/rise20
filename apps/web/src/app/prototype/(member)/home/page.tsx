@@ -49,7 +49,7 @@ export default function HomePage() {
         <section aria-label="Your membership" className="gold-card relative overflow-hidden rounded-[1.75rem] p-5">
           <svg aria-hidden="true" focusable="false" viewBox="0 0 200 200" className="pointer-events-none absolute -top-10 -right-12 size-56 opacity-25">
             {[30, 55, 80, 105].map((r) => (
-              <circle key={r} cx="100" cy="100" r={r} fill="none" stroke="#101b30" strokeWidth="1.5" />
+              <circle key={r} cx="100" cy="100" r={r} fill="none" stroke="#e7c16f" strokeWidth="1.5" />
             ))}
           </svg>
           <div className="relative">
@@ -80,8 +80,8 @@ export default function HomePage() {
           <ul className="grid grid-cols-5 gap-1">
             {SHORTCUTS.map((q) => (
               <li key={q.href}>
-                <Link href={q.href} className="group flex flex-col items-center gap-2 rounded-2xl py-1 text-xs font-medium text-muted hover:text-white">
-                  <span className="grid size-14 place-items-center rounded-full bg-surface text-gold ring-1 ring-white/5 group-hover:bg-panel">
+                <Link href={q.href} className="group flex flex-col items-center gap-2 rounded-2xl py-1 text-xs font-medium text-muted hover:text-fg">
+                  <span className="grid size-14 place-items-center rounded-full bg-surface text-accent ring-1 ring-navy/5 group-hover:bg-panel">
                     <q.icon size={22} />
                   </span>
                   {q.label}
@@ -97,8 +97,8 @@ export default function HomePage() {
       </div>
 
       <div className="grid content-start gap-6">
-        <Link href="/prototype/board" className="flex items-center gap-4 rounded-card bg-surface/80 p-5 ring-1 ring-white/5 hover:bg-surface">
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-ink/70 text-gold">
+        <Link href="/prototype/board" className="flex items-center gap-4 rounded-card bg-surface/80 p-5 ring-1 ring-navy/5 hover:bg-surface">
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-ink/70 text-accent">
             <BoardIcon size={22} />
           </span>
           <span className="min-w-0 flex-1">
@@ -117,7 +117,7 @@ export default function HomePage() {
               const Icon = ACTIVITY_ICON[a.event_type] ?? BellIcon;
               return (
                 <li key={a.id} className="flex items-start gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink/70 text-gold">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink/70 text-accent">
                     <Icon size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -141,7 +141,7 @@ export default function HomePage() {
               <ShieldIcon className="text-success" /> Active on 2 devices
             </li>
             <li>
-              <Link href="/prototype/notifications" className="flex min-h-11 items-center gap-3 text-gold underline-offset-4 hover:underline">
+              <Link href="/prototype/notifications" className="flex min-h-11 items-center gap-3 text-accent underline-offset-4 hover:underline">
                 <BellIcon /> {d.unread_notifications} unread notifications
               </Link>
             </li>

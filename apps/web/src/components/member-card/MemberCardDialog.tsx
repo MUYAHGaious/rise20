@@ -32,12 +32,12 @@ export function MemberCardDialog({ card, onClose }: { card: MemberCard | null; o
       onClick={(e) => {
         if (e.target === e.currentTarget) ref.current?.close();
       }}
-      className="mt-auto mb-0 w-full max-w-full rounded-t-2xl border border-line bg-panel p-0 text-white shadow-2xl sm:m-auto sm:max-w-md sm:rounded-2xl"
+      className="mt-auto mb-0 w-full max-w-full rounded-t-2xl border border-line bg-panel p-0 text-fg shadow-2xl sm:m-auto sm:max-w-md sm:rounded-2xl"
     >
       {card ? (
         <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="flex items-start gap-4">
-            <span className="grid size-16 shrink-0 place-items-center rounded-full border-[3px] border-gold bg-ink-deep text-xl font-semibold text-gold-soft" aria-hidden="true">
+            <span className="grid size-16 shrink-0 place-items-center rounded-full border-[3px] border-gold bg-navy text-xl font-semibold text-gold-soft" aria-hidden="true">
               {card.initials}
             </span>
             <div className="min-w-0 flex-1">
@@ -54,7 +54,7 @@ export function MemberCardDialog({ card, onClose }: { card: MemberCard | null; o
               type="button"
               autoFocus
               onClick={() => ref.current?.close()}
-              className="-mt-1 -mr-1 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-panel-raised hover:text-white"
+              className="-mt-1 -mr-1 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-panel-raised hover:text-fg"
               aria-label="Close member card"
             >
               <CrossIcon size={18} />

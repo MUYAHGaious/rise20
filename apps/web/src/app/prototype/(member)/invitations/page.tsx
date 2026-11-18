@@ -12,9 +12,9 @@ const LINKS = [
 ] as const;
 
 const STATUS_STYLE = {
-  active: "border-gold text-gold",
+  active: "border-gold text-accent",
   used: "border-success text-success",
-  expired: "border-open text-open",
+  expired: "border-open text-muted",
   revoked: "border-declined text-declined-text",
 } as const;
 

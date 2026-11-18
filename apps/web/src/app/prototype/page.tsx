@@ -17,11 +17,11 @@ export default function WelcomePage() {
     <>
       <PrototypeBanner />
       <main className="mx-auto flex min-h-[calc(100dvh-2rem)] max-w-5xl flex-col px-4 py-10 sm:px-6">
-        <p className="font-display text-2xl font-bold tracking-wide text-gold">RISE 20</p>
+        <p className="font-display text-2xl font-bold tracking-wide text-accent">RISE 20</p>
         <section className="mt-12 grid flex-1 content-center gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-center">
           <div>
             <h1 className="font-display text-4xl leading-tight font-semibold sm:text-5xl">
-              A structured community, <span className="text-gold">built around people.</span>
+              A structured community, <span className="text-accent">built around people.</span>
             </h1>
             <p className="mt-4 max-w-prose text-lg text-muted">
               Join a board, follow your journey through five levels, and stay connected with the members around you.
@@ -34,7 +34,7 @@ export default function WelcomePage() {
           <ul className="grid gap-3">
             {POINTS.map((p) => (
               <li key={p.title} className="flex gap-4 rounded-card border border-line bg-panel p-4">
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-gold">
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-accent">
                   <p.icon />
                 </span>
                 <div>
@@ -49,7 +49,7 @@ export default function WelcomePage() {
           <span>Terms</span>
           <span>Privacy</span>
           <span>Community rules</span>
-          <Link href="/prototype/support" className="underline-offset-4 hover:text-white hover:underline">Support</Link>
+          <Link href="/prototype/support" className="underline-offset-4 hover:text-fg hover:underline">Support</Link>
         </footer>
       </main>
     </>
