@@ -139,6 +139,10 @@ body {
   50% { filter: drop-shadow(0 0 14px rgb(231 193 111 / 0.95)); }
 }
 .emblem-glow { animation: emblem-glow 1.6s ease-in-out 0.4s 2 both; }
+@keyframes skeleton {
+  50% { opacity: 0.45; }
+}
+.skeleton { animation: skeleton 1.4s ease-in-out infinite; }
 .toast-in { animation: toast-in 0.35s ease-out both; }
 
 dialog::backdrop {

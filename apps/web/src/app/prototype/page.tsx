@@ -94,9 +94,15 @@ export default async function WelcomePage() {
         </section>
 
         <footer className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
-          <span>{t("terms")}</span>
-          <span>{t("privacy")}</span>
-          <span>{t("rules")}</span>
+          <Link href="/prototype/legal/terms" className="underline-offset-4 hover:text-fg hover:underline">
+            {t("terms")}
+          </Link>
+          <Link href="/prototype/legal/privacy" className="underline-offset-4 hover:text-fg hover:underline">
+            {t("privacy")}
+          </Link>
+          <Link href="/prototype/legal/rules" className="underline-offset-4 hover:text-fg hover:underline">
+            {t("rules")}
+          </Link>
           <Link href="/prototype/support" className="underline-offset-4 hover:text-fg hover:underline">
             {t("support")}
           </Link>

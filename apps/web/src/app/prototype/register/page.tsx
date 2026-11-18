@@ -1,22 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { AuthFrame } from "@/components/auth/AuthFrame";
-import { RegisterForm } from "@/components/auth/RegisterForm";
+import { RegisterForm } from "@/components/auth/AuthForms";
 
 export const metadata: Metadata = { title: "Create an account" };
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  const t = await getTranslations("auth");
   return (
     <AuthFrame
-      title="Create an account"
-      intro="We only ask for what we need."
-      panelTitle="Take your place on the board."
-      panelText="Create your account, confirm your email, and meet the members around you."
+      title={t("registerTitle")}
+      intro={t("registerIntro")}
+      panelTitle={t("registerPanelTitle")}
+      panelText={t("registerPanelText")}
       footer={
         <>
-          Already a member?{" "}
+          {t("alreadyMember")}{" "}
           <Link href="/prototype/sign-in" className="font-semibold text-accent underline-offset-4 hover:underline">
-            Sign in
+            {t("signInButton")}
           </Link>
         </>
       }

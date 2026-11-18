@@ -16,6 +16,12 @@ const SCREENS = [
   { href: "/prototype/profile", label: "Profile", note: "Details, privacy, devices" },
   { href: "/prototype/support", label: "Support", note: "Help centre and contact form" },
   { href: "/prototype/admin", label: "Admin overview", note: "Administration console" },
+  { href: "/prototype/forgot-password", label: "Forgot password", note: "Request a reset link" },
+  { href: "/prototype/reset-password", label: "Choose a new password", note: "From the reset link" },
+  { href: "/prototype/verify-email", label: "Email confirmed", note: "After the verification link" },
+  { href: "/prototype/legal/terms", label: "Terms, privacy, rules", note: "Draft outlines pending legal review" },
+  { href: "/prototype/states", label: "Empty, loading and error states", note: "Design reference" },
+  { href: "/prototype/does-not-exist", label: "Page not found", note: "404 screen" },
 ];
 
 export default function Index() {
