@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     environment: str = Field(default="development", pattern="^(development|test|production)$")
     database_url: PostgresDsn = PostgresDsn(
-        "postgresql+psycopg://rise20_app:rise20_app@localhost:5432/rise20"
+        "postgresql+psycopg://rise20_app:rise20_app@127.0.0.1:5432/rise20"
     )
     migration_database_url: PostgresDsn | None = None
     """Schema owner's connection, used only by Alembic."""

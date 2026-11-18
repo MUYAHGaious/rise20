@@ -97,6 +97,21 @@ def _expire_tokens(db: Db, user_id: uuid.UUID, purpose: str) -> None:
     )
 
 
+def _has_live_link(db: Db, user_id: uuid.UUID) -> bool:
+    """True while an unconfirmed sign-up still has an unexpired confirmation link."""
+    return (
+        db.execute(
+            select(AuthToken.id).where(
+                AuthToken.user_id == user_id,
+                AuthToken.purpose == "email_verification",
+                AuthToken.used_at.is_(None),
+                AuthToken.expires_at > now(),
+            )
+        ).first()
+        is not None
+    )
+
+
 def _by_email(db: Db, email: str) -> User | None:
     return db.execute(
         select(User).where(func.lower(User.email) == email.lower())
@@ -218,7 +233,11 @@ def register(
         owner = _phone_owner(db, phone)
         if owner is not None and (unconfirmed is None or owner != unconfirmed.id):
             holder = db.get(User, owner)
-            if holder is not None and holder.account_status == "pending_verification":
+            if (
+                holder is not None
+                and holder.account_status == "pending_verification"
+                and not _has_live_link(db, holder.id)
+            ):
                 db.execute(
                     update(UserContact)
                     .where(UserContact.user_id == owner)

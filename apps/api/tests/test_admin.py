@@ -238,3 +238,38 @@ def test_reorganisation_demo_is_illustration_only(api: Api, db: Session) -> None
     assert demo["left_board"][3]["label"] == "Demo member 8"
     assert demo["left_board"][7]["label"] == "Open position"
     assert "Nothing here moves anyone automatically" in demo["note"]
+
+
+def test_staff_cannot_act_on_equal_or_higher_accounts(api: Api, db: Session) -> None:
+    moderator, other_mod = make(api, db, "moderator"), make(api, db, "moderator")
+    admin, other_admin = make(api, db, "administrator"), make(api, db, "administrator")
+    sign_in(api, moderator)
+    peer = api.client.post(
+        "/api/v1/admin/moderation-actions",
+        json={
+            "action": "warn",
+            "target_member_id": str(uid(db, other_mod["email"])),
+            "reason": "Testing rank",
+        },
+    )
+    assert peer.status_code == 403
+    sign_in(api, admin)
+    same = api.client.post(
+        f"/api/v1/admin/members/{uid(db, other_admin['email'])}/status",
+        json={"status": "suspended", "reason": "Testing rank"},
+    )
+    assert same.status_code == 403
+    via_moderation = api.client.post(
+        "/api/v1/admin/moderation-actions",
+        json={
+            "action": "suspend",
+            "target_member_id": str(uid(db, other_admin["email"])),
+            "reason": "Testing rank",
+        },
+    )
+    assert via_moderation.status_code == 403
+    below = api.client.post(
+        f"/api/v1/admin/members/{uid(db, moderator['email'])}/status",
+        json={"status": "suspended", "reason": "Testing rank"},
+    )
+    assert below.status_code == 200

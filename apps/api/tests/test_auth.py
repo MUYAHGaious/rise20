@@ -345,12 +345,23 @@ def test_sign_in_from_a_new_device_raises_an_alert(api: Api) -> None:
     assert events.count("security.new_sign_in") == 1
 
 
-def test_an_unconfirmed_sign_up_cannot_hold_a_phone_number(api: Api) -> None:
+def test_an_expired_unconfirmed_sign_up_releases_its_phone_number(api: Api) -> None:
+    from sqlalchemy import update
+    from sqlalchemy.orm import Session
+
+    from app.db.models import AuthToken, User
+
     squatter = register(api)  # never confirmed
+    blocked = post_register(api, new_identity() | {"phone": squatter["phone"]})
+    assert blocked.status_code == 422  # its confirmation link is still live
+
+    with Session(api.engine) as db:
+        user_id = db.query(User.id).filter(User.email == squatter["email"]).scalar()
+        db.execute(
+            update(AuthToken)
+            .where(AuthToken.user_id == user_id)
+            .values(expires_at=AuthToken.created_at)
+        )
+        db.commit()
     owner = register_and_verify(api, phone=squatter["phone"])
     sign_in(api, owner)
-    late = api.client.post(
-        "/api/v1/auth/verify-email", json={"token": api.link_token(squatter["email"])}
-    )
-    assert late.status_code == 409
-    assert late.json()["error"]["code"] == "phone_taken"

@@ -68,6 +68,17 @@ def _ref(users: dict[uuid.UUID, User], user_id: uuid.UUID | None) -> MemberRef |
     return member_ref(user) if user is not None else None
 
 
+RANK: Final = {"member": 0, "moderator": 1, "administrator": 2, "super_administrator": 3}
+
+
+def _require_outranks(actor: User, target: User) -> None:
+    """Staff act only on accounts below their own level; a super administrator may act on anyone."""
+    if actor.id == target.id:
+        raise ApiError(403, "You can't do this to your own account.")
+    if actor.role != "super_administrator" and RANK[target.role] >= RANK[actor.role]:
+        raise ApiError(403, "You can only act on accounts below your own access level.")
+
+
 def _user_or_404(db: Session, member_id: uuid.UUID) -> User:
     user = db.get(User, member_id)
     if user is None:
@@ -248,12 +259,9 @@ def set_member_status(
     member_id: uuid.UUID, body: a.MemberStatusChange, current: Admin, db: Db
 ) -> a.AdminMemberDetail:
     user = _user_or_404(db, member_id)
-    if user.id == current.user.id:
-        raise ApiError(403, "You can't change your own account status.")
+    _require_outranks(current.user, user)
     if user.account_status in ("closed", "pending_verification"):
         raise ApiError(409, "Only active or suspended accounts can be changed here.")
-    if user.role == "super_administrator" and current.user.role != "super_administrator":
-        raise ApiError(403, "Only a super administrator can suspend another super administrator.")
     old = user.account_status
     if old == body.status:
         return _member_detail(db, user)
@@ -897,8 +905,7 @@ def moderate(body: a.ModerationActionCreate, current: Staff, db: Db) -> a.Modera
     if target_id is None:
         raise ApiError(422, "Choose the member.", fields={"target_member_id": "Choose the member."})
     target = _user_or_404(db, target_id)
-    if target.id == current.user.id:
-        raise ApiError(403, "You can't moderate yourself.")
+    _require_outranks(current.user, target)
     if body.action in ("suspend", "reactivate"):
         if current.user.role not in ("administrator", "super_administrator"):
             raise ApiError(403, "Suspending and reactivating accounts needs an administrator.")
