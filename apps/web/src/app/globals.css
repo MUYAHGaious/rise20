@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/*
+ * RISE 20 design tokens (PRD §6). Contrast on the page background #101B30:
+ * white 17.2:1, gold 10.0:1, muted 7.8:1, line-strong 4.1:1 (controls need 3:1).
+ */
+@theme {
+  --color-ink: #101b30;
+  --color-ink-deep: #0b1220;
+  --color-panel: #22344d;
+  --color-panel-raised: #2b405d;
+  --color-line: #33496a;
+  --color-line-strong: #6b819f;
+  --color-gold: #e7c16f;
+  --color-gold-soft: #f3dca8;
+  --color-text: #ffffff;
+  --color-muted: #9fb0c8;
+  --color-pending: #f5b942;
+  --color-declined: #f87171;
+  --color-declined-text: #ff8a80;
+  --color-open: #94a3b8;
+  --color-success: #6ee7b7;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  --radius-card: 1rem;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-ink);
+  color: var(--color-text);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+/* Visible focus on every interactive element, 3:1+ against navy. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+dialog::backdrop {
+  background: rgb(5 10 20 / 0.72);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
