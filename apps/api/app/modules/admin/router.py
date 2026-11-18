@@ -301,6 +301,7 @@ def set_member_level(
 ) -> a.AdminMemberDetail:
     """Levels change only by an administrator, with a reason (PRD §9). Nothing changes them automatically."""
     user = _user_or_404(db, member_id)
+    _require_outranks(current.user, user)
     level = db.execute(
         select(CommunityLevel).where(CommunityLevel.code == body.level_code, CommunityLevel.active)
     ).scalar_one_or_none()
@@ -394,6 +395,7 @@ def release_device(
     """Appeal path for the one-account-per-device rule: lets the browsers this member signed up on
     create one more account (for example a family member sharing a phone)."""
     user = _user_or_404(db, member_id)
+    _require_outranks(current.user, user)
     released = len(
         db.execute(
             update(SignupDevice)

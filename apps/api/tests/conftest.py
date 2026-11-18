@@ -113,6 +113,7 @@ def api(database: Database) -> Iterator[Api]:
 
     get_settings().trusted_proxies = ["testclient"]  # the test client's peer name
     get_settings().environment = "test"  # no background email loop
+    get_settings().public_origin = "https://localhost"  # matches the client's Origin header
     app = create_app()
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_mailer] = lambda: outbox
