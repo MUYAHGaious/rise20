@@ -4,7 +4,7 @@ import { Card, formatWhen } from "@/components/ui/layout";
 import { JourneyProgress } from "@/components/journey/JourneyProgress";
 import { ACTIVITY_TEXT, activity, board, dashboard } from "@/prototype/fixtures";
 import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
-import { Icon3D, LEVEL_ICON, type Icon3DName } from "@/components/ui/Icon3D";
+import { Emblem, LEVEL_EMBLEM, type EmblemName } from "@/components/brand/Emblem";
 import {
   BellIcon,
   BoardIcon,
@@ -27,9 +27,9 @@ const SHORTCUTS = [
   { href: "/prototype/profile", label: "Profile", icon: UserIcon },
 ];
 
-const ACTIVITY_ICON: Record<string, Icon3DName> = {
-  "review.confirmed": "medal",
-  "chat.message": "handshake",
+const ACTIVITY_ICON: Record<string, EmblemName> = {
+  "review.confirmed": "confirmed",
+  "chat.message": "chat",
   announcement: "bell",
   "group.assigned": "star",
 };
@@ -53,7 +53,7 @@ export default function HomePage() {
               <circle key={r} cx="100" cy="100" r={r} fill="none" stroke="#e7c16f" strokeWidth="1.5" />
             ))}
           </svg>
-          <Icon3D name={LEVEL_ICON[d.level?.code ?? ""] ?? "star"} size={84} className="absolute top-4 right-4 drop-shadow-[0_10px_14px_rgb(0_0_0/0.45)]" />
+          <Emblem name={LEVEL_EMBLEM[d.level?.code ?? ""] ?? "star"} size={88} className="absolute top-4 right-4 drop-shadow-[0_10px_14px_rgb(0_0_0/0.45)]" />
           <div className="relative">
             <p className="text-sm font-semibold">RISE 20 member</p>
             <p className="mt-6 font-display text-2xl font-bold tracking-tight">{d.display_name}</p>
@@ -119,9 +119,7 @@ export default function HomePage() {
               const icon = ACTIVITY_ICON[a.event_type] ?? "bell";
               return (
                 <li key={a.id} className="flex items-start gap-3">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ink">
-                    <Icon3D name={icon} size={28} />
-                  </span>
+                  <Emblem name={icon} size={44} />
                   <span className="min-w-0 flex-1">
                     <span className="block leading-snug">{ACTIVITY_TEXT[a.event_type]?.(a.params) ?? a.event_type}</span>
                     <time dateTime={a.created_at} className="text-sm text-muted">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/brand/Logo";
 import { PrototypeBanner } from "@/components/ui/PrototypeBanner";
 
 const SCREENS = [
@@ -22,7 +23,7 @@ export default function Index() {
     <>
       <PrototypeBanner />
       <main className="mx-auto max-w-3xl px-4 py-10">
-        <p className="font-display text-2xl font-bold text-accent">RISE 20</p>
+        <Logo size={42} />
         <h1 className="mt-6 font-display text-4xl font-semibold">Screen prototypes</h1>
         <p className="mt-2 text-muted">Clickable screens on fictional data, for design review. Resize the window to see the phone and desktop layouts.</p>
         <ul className="mt-8 grid gap-2 sm:grid-cols-2">

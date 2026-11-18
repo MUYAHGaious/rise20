@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Logo } from "@/components/brand/Logo";
 import { PrototypeBanner } from "@/components/ui/PrototypeBanner";
 import { buttonPrimary, buttonSecondary } from "@/components/ui/layout";
 import { BoardIcon, ChatIcon, ShieldIcon } from "@/components/ui/icons";
@@ -17,7 +18,7 @@ export default function WelcomePage() {
     <>
       <PrototypeBanner />
       <main className="mx-auto flex min-h-[calc(100dvh-2rem)] max-w-5xl flex-col px-4 py-10 sm:px-6">
-        <p className="font-display text-2xl font-bold tracking-wide text-accent">RISE 20</p>
+        <Logo size={42} />
         <section className="mt-12 grid flex-1 content-center gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-center">
           <div>
             <h1 className="font-display text-4xl leading-tight font-semibold sm:text-5xl">

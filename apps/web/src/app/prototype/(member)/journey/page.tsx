@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Card, PageHeader } from "@/components/ui/layout";
 import { JourneyProgress } from "@/components/journey/JourneyProgress";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { journey } from "@/prototype/fixtures";
 
 export const metadata: Metadata = { title: "My Journey" };
@@ -12,6 +13,7 @@ export default function JourneyPage() {
       <PageHeader title="My Journey" intro="The five community levels and where you are now." />
       <div className="grid gap-4">
         <Card title="Levels">
+          <LottiePlayer name="trophy" className="mx-auto mb-2 h-40 w-full max-w-sm" />
           <JourneyProgress journey={journey} />
           <p className="mt-4">
             You are at <span className="font-semibold text-accent">{current?.display_name}</span>. Level changes are

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CrossIcon, MoreIcon } from "@/components/ui/icons";
 import { navItems, type NavItem } from "./nav-items";
+import { Logo } from "@/components/brand/Logo";
 
 type Badges = { chat: number; notifications: number };
 
@@ -93,7 +94,7 @@ export function AppShell({
         }`}
       >
         <div className={`mb-8 flex items-center ${collapsed ? "justify-center" : "justify-between pl-2"}`}>
-          {collapsed ? null : <span className="font-display text-xl font-bold tracking-tight text-accent">RISE 20</span>}
+          {collapsed ? null : <Logo size={34} />}
           <button
             type="button"
             onClick={() => storeCollapsed(!collapsed)}
@@ -145,7 +146,7 @@ export function AppShell({
       <div className="min-w-0 flex-1">
         {/* Phone: slim top bar with the wordmark and the member's avatar */}
         <header className="flex items-center justify-between px-5 pt-4 lg:hidden">
-          <span className="font-display text-lg font-bold tracking-tight text-accent">RISE 20</span>
+          <Logo size={34} />
           <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center rounded-full text-sm font-bold shadow-none">
             {member.initials}
             <span className="sr-only">, {member.name}, profile</span>

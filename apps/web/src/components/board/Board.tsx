@@ -7,7 +7,8 @@ import { ROLE_LABEL, STATUS_LABEL, branchTiers, legendSeat, shortName } from "@/
 import { SeatCircle } from "./SeatCircle";
 import { MemberCardDialog } from "@/components/member-card/MemberCardDialog";
 import { ChatIcon, ChevronRightIcon, GridIcon, ListIcon } from "@/components/ui/icons";
-import { Icon3D, LEVEL_ICON } from "@/components/ui/Icon3D";
+import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 
 type Props = {
   board: BoardView;
@@ -198,7 +199,7 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
               {board.group.name}
             </h2>
             <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-white/10 py-1 pr-3 pl-1.5 text-sm font-medium ring-1 ring-white/15">
-              <Icon3D name={LEVEL_ICON[board.group.level.code] ?? "star"} size={22} />
+              <Emblem name={LEVEL_EMBLEM[board.group.level.code] ?? "star"} size={26} />
               {board.group.level.display_name} level
             </p>
           </div>
@@ -235,10 +236,10 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
 
       {/* The board itself */}
       <div className={`@container p-3 sm:p-5 ${PANEL}`}>
-        <p role="status" className={`mx-auto mb-3 flex w-fit items-center gap-2 rounded-full bg-navy py-1.5 pr-4 pl-2 text-sm font-medium text-white ${announcement ? "toast-in" : "sr-only"}`}>
-          {announcement ? <Icon3D name="party" size={24} /> : null}
+        <div role="status" className={announcement ? "toast-in mx-auto mb-3 flex w-fit items-center gap-3 rounded-full bg-navy py-1.5 pr-5 pl-2 text-sm font-medium text-white" : "sr-only"}>
+          {announcement ? <LottiePlayer name="medal" className="size-10 shrink-0" /> : null}
           {announcement ?? ""}
-        </p>
+        </div>
         {view === "tree" ? (
           <div>
             <div className="flex flex-col items-center pt-2">
