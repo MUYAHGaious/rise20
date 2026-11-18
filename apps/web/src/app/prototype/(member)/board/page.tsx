@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Board } from "@/components/board/Board";
+import { LiveBoardDemo } from "@/components/board/LiveBoardDemo";
 import type { MemberCard } from "@/lib/api/types";
 import { board, memberCard } from "@/prototype/fixtures";
 
@@ -14,7 +14,7 @@ export default function BoardPage() {
   return (
     <>
       <h1 className="sr-only">My Board</h1>
-      <Board board={board} cards={cards} />
+      <LiveBoardDemo board={board} cards={cards} chatHref="/prototype/chat" />
     </>
   );
 }

@@ -70,6 +70,39 @@ body {
   border-radius: 0.5rem;
 }
 
+/* Board motion. Seats arrive tier by tier, lines follow, pending seats pulse,
+   and a status change replays the pop. All of it stops under reduced motion. */
+@keyframes seat-in {
+  from { transform: translateY(10px) scale(0.6); }
+  to { transform: none; }
+}
+@keyframes seat-pop {
+  0% { transform: scale(0.7); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes seat-ping {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+@keyframes line-in {
+  from { stroke-opacity: 0; }
+  to { stroke-opacity: 0.6; }
+}
+@keyframes live-dot {
+  50% { opacity: 0.35; }
+}
+@keyframes toast-in {
+  from { transform: translateY(-8px) scale(0.96); }
+  to { transform: none; }
+}
+.seat-in { animation: seat-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.seat-pop { animation: seat-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.seat-ping { animation: seat-ping 1.8s ease-out infinite; }
+.line-in { stroke-opacity: 0.6; animation: line-in 0.5s ease-out both; }
+.live-dot { animation: live-dot 1.6s ease-in-out infinite; }
+.toast-in { animation: toast-in 0.35s ease-out both; }
+
 dialog::backdrop {
   background: rgb(16 27 48 / 0.45);
 }
@@ -79,9 +112,11 @@ dialog::backdrop {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
+
 
 

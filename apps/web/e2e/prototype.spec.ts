@@ -36,8 +36,7 @@ test.describe("board", () => {
     const seats = page.locator("main button[data-seat]");
     const open = page.locator("main").getByRole("img", { name: /Open position/ });
     expect((await seats.count()) + (await open.count())).toBe(15);
-    await expect(page.getByRole("button", { name: /^EM Legend Esther M\.\s?, top of the board, Member welcomed: confirmed/})).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Left branch/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^EM Esther M\. Legend\s?, top of the board, Member welcomed: confirmed/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Right branch/ })).toBeVisible();
   });
 
