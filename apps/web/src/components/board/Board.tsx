@@ -7,6 +7,7 @@ import { ROLE_LABEL, STATUS_LABEL, branchTiers, legendSeat, shortName } from "@/
 import { SeatCircle } from "./SeatCircle";
 import { MemberCardDialog } from "@/components/member-card/MemberCardDialog";
 import { ChatIcon, ChevronRightIcon, GridIcon, ListIcon } from "@/components/ui/icons";
+import { Icon3D, LEVEL_ICON } from "@/components/ui/Icon3D";
 
 type Props = {
   board: BoardView;
@@ -191,11 +192,15 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
           <div>
             <p className="flex items-center gap-2 text-sm font-medium text-white/75">
               <span className="live-dot size-2 rounded-full bg-gold" aria-hidden="true" />
-              Live · {board.group.level.display_name} level
+              Live
             </p>
             <h2 id={headingId} className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
               {board.group.name}
             </h2>
+            <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-white/10 py-1 pr-3 pl-1.5 text-sm font-medium ring-1 ring-white/15">
+              <Icon3D name={LEVEL_ICON[board.group.level.code] ?? "star"} size={22} />
+              {board.group.level.display_name} level
+            </p>
           </div>
           <div role="group" aria-label="Board view" className="inline-flex rounded-full bg-white/10 p-1 ring-1 ring-white/15">
             {(["tree", "list"] as const).map((v) => (
@@ -230,7 +235,8 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
 
       {/* The board itself */}
       <div className={`@container p-3 sm:p-5 ${PANEL}`}>
-        <p role="status" className={`mx-auto mb-3 w-fit rounded-full bg-navy px-4 py-1.5 text-sm font-medium text-white ${announcement ? "toast-in" : "sr-only"}`}>
+        <p role="status" className={`mx-auto mb-3 flex w-fit items-center gap-2 rounded-full bg-navy py-1.5 pr-4 pl-2 text-sm font-medium text-white ${announcement ? "toast-in" : "sr-only"}`}>
+          {announcement ? <Icon3D name="party" size={24} /> : null}
           {announcement ?? ""}
         </p>
         {view === "tree" ? (

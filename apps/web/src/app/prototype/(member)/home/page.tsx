@@ -4,6 +4,7 @@ import { Card, formatWhen } from "@/components/ui/layout";
 import { JourneyProgress } from "@/components/journey/JourneyProgress";
 import { ACTIVITY_TEXT, activity, board, dashboard } from "@/prototype/fixtures";
 import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
+import { Icon3D, LEVEL_ICON, type Icon3DName } from "@/components/ui/Icon3D";
 import {
   BellIcon,
   BoardIcon,
@@ -26,11 +27,11 @@ const SHORTCUTS = [
   { href: "/prototype/profile", label: "Profile", icon: UserIcon },
 ];
 
-const ACTIVITY_ICON: Record<string, typeof BellIcon> = {
-  "review.confirmed": CheckIcon,
-  "chat.message": ChatIcon,
-  announcement: BellIcon,
-  "group.assigned": BoardIcon,
+const ACTIVITY_ICON: Record<string, Icon3DName> = {
+  "review.confirmed": "medal",
+  "chat.message": "handshake",
+  announcement: "bell",
+  "group.assigned": "star",
 };
 
 export default function HomePage() {
@@ -47,11 +48,12 @@ export default function HomePage() {
 
         {/* The one bold element on the screen: the member's card. */}
         <section aria-label="Your membership" className="gold-card relative overflow-hidden rounded-[1.75rem] p-5">
-          <svg aria-hidden="true" focusable="false" viewBox="0 0 200 200" className="pointer-events-none absolute -top-10 -right-12 size-56 opacity-25">
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 200 200" className="pointer-events-none absolute -top-10 -right-12 size-56 opacity-20">
             {[30, 55, 80, 105].map((r) => (
               <circle key={r} cx="100" cy="100" r={r} fill="none" stroke="#e7c16f" strokeWidth="1.5" />
             ))}
           </svg>
+          <Icon3D name={LEVEL_ICON[d.level?.code ?? ""] ?? "star"} size={84} className="absolute top-4 right-4 drop-shadow-[0_10px_14px_rgb(0_0_0/0.45)]" />
           <div className="relative">
             <p className="text-sm font-semibold">RISE 20 member</p>
             <p className="mt-6 font-display text-2xl font-bold tracking-tight">{d.display_name}</p>
@@ -114,11 +116,11 @@ export default function HomePage() {
         <Card title="Recent activity">
           <ul className="grid gap-4">
             {activity.map((a) => {
-              const Icon = ACTIVITY_ICON[a.event_type] ?? BellIcon;
+              const icon = ACTIVITY_ICON[a.event_type] ?? "bell";
               return (
                 <li key={a.id} className="flex items-start gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink/70 text-accent">
-                    <Icon size={18} />
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ink">
+                    <Icon3D name={icon} size={28} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block leading-snug">{ACTIVITY_TEXT[a.event_type]?.(a.params) ?? a.event_type}</span>

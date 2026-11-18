@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { BoardView, MemberCard } from "@/lib/api/types";
 import { shortName } from "@/lib/board";
+import { celebrate } from "@/lib/celebrate";
 import { Board } from "./Board";
 
 /**
@@ -28,6 +29,7 @@ export function LiveBoardDemo({ board, cards, chatHref }: { board: BoardView; ca
         ),
       }));
       setAnnouncement(`${name} was confirmed just now`);
+      void celebrate();
     }, 4000);
     const clear = window.setTimeout(() => setAnnouncement(null), 9000);
     return () => {
