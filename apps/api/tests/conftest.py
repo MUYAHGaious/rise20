@@ -82,6 +82,7 @@ class Api:
 
     client: TestClient
     outbox: MemoryMailer
+    engine: Engine
 
     def link_token(self, to: str) -> str:
         """The token from the newest email sent to `to`."""
@@ -121,5 +122,5 @@ def api(database: Database) -> Iterator[Api]:
         base_url="https://localhost",
         headers={"Origin": "https://localhost", "X-Forwarded-For": ip},
     ) as client:
-        yield Api(client=client, outbox=outbox)
+        yield Api(client=client, outbox=outbox, engine=engine)
     engine.dispose()

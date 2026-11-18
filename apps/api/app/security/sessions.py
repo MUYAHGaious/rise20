@@ -32,7 +32,14 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-def start_session(db: Session, user: User, request: Request, response: Response) -> None:
+def start_session(
+    db: Session,
+    user: User,
+    request: Request,
+    response: Response,
+    *,
+    device_hash: bytes | None = None,
+) -> None:
     """Create a session for `user` and set its cookie. A fresh token every sign-in."""
     raw, token_hash = new_token()
     expires = now() + timedelta(days=get_settings().session_days)
@@ -42,6 +49,7 @@ def start_session(db: Session, user: User, request: Request, response: Response)
             token_hash=token_hash,
             expires_at=expires,
             ip_address=_ip_for_storage(request),
+            device_hash=device_hash,
             user_agent=(request.headers.get("user-agent") or "")[:300] or None,
         )
     )

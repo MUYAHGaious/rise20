@@ -24,7 +24,8 @@ from app.db.models import (
 from app.domain.board import seat
 from app.domain.initials import initials
 from app.errors import ApiError
-from app.modules.common import group_ref, member_ref, notify, users_by_id
+from app.modules.common import group_ref, member_ref, users_by_id
+from app.modules.notifications.service import notify
 from app.schemas.board import BoardView, MemberCard, MemberContact, SeatReview, SeatView
 from app.security.crypto import decrypt
 from app.security.phones import display_phone, whatsapp_url

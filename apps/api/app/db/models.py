@@ -77,11 +77,21 @@ class UserContact(Base):
     """Phone and WhatsApp numbers, encrypted by the application (AES-256-GCM)."""
 
     __tablename__ = "user_contact"
+    __table_args__ = (
+        Index(
+            "uq_user_contact_phone_lookup",
+            "phone_lookup",
+            unique=True,
+            postgresql_where=text("phone_lookup IS NOT NULL"),
+        ),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(_USER_FK, ondelete="CASCADE"), primary_key=True
     )
     phone_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
+    phone_lookup: Mapped[bytes | None] = mapped_column(LargeBinary(32))
+    """Keyed hash of the phone number; unique, so one number belongs to one account."""
     whatsapp_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
     updated_at: Mapped[CreatedAt]
 
@@ -120,6 +130,21 @@ class ConsentEvent(Base):
     created_at: Mapped[CreatedAt]
 
 
+class SignupDevice(Base):
+    """A random marker kept by each browser that created an account (one account per device).
+    An administrator can release a marker to allow another account from that browser."""
+
+    __tablename__ = "signup_device"
+
+    device_hash: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(_USER_FK, ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[CreatedAt]
+    released_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(_USER_FK, ondelete="SET NULL"))
+    released_at: Mapped[Timestamp | None]
+
+
 class UserSession(Base):
     """Server-side sessions. Only a SHA-256 hash of the cookie token is stored."""
 
@@ -134,6 +159,8 @@ class UserSession(Base):
     revoked_at: Mapped[Timestamp | None]
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(String(300))
+    device_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32))
+    """Hash of the browser marker, to recognise devices the member has used before."""
 
 
 class AuthToken(Base):

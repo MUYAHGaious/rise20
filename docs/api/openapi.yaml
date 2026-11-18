@@ -6227,13 +6227,11 @@ components:
           title: Email
           type: string
         phone:
-          anyOf:
-          - maxLength: 24
-            minLength: 4
-            type: string
-          - type: 'null'
-          default: null
+          description: Required. One account per phone number.
+          maxLength: 24
+          minLength: 4
           title: Phone
+          type: string
         country:
           pattern: ^[A-Z]{2}$
           title: Country
@@ -6250,12 +6248,14 @@ components:
             type: string
           - type: 'null'
           default: null
-          description: Optional. Used up when this form is submitted.
+          description: Required while sign-up is invitation-only (the default). Used up when this form
+            is submitted.
           title: Invitation Token
       required:
       - display_name
       - username
       - email
+      - phone
       - country
       - password
       title: RegisterRequest

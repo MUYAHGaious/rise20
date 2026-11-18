@@ -9,6 +9,9 @@ from app.config import get_settings
 from app.errors import install_error_handlers
 from app.modules.auth.router import router as auth_router
 from app.modules.board.router import router as board_router
+from app.modules.chat.router import router as chat_router
+from app.modules.community.router import router as community_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.profile.router import router as profile_router
 from app.schemas.common import ErrorBody, ErrorDetail, Health
 from app.security.sessions import COOKIE_NAME
@@ -64,6 +67,9 @@ def create_app() -> FastAPI:
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(profile_router, prefix=API_PREFIX)
     app.include_router(board_router, prefix=API_PREFIX)
+    app.include_router(chat_router, prefix=API_PREFIX)
+    app.include_router(community_router, prefix=API_PREFIX)
+    app.include_router(notifications_router, prefix=API_PREFIX)
     return app
 
 

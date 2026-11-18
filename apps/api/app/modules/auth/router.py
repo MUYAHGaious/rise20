@@ -14,10 +14,20 @@ from sqlalchemy.exc import IntegrityError
 
 from app import audit
 from app.config import get_settings
-from app.db.models import AuthToken, Invitation, ProfilePrivacy, User, UserContact, UserSession
+from app.db.models import (
+    AppConfig,
+    AuthToken,
+    Invitation,
+    ProfilePrivacy,
+    SignupDevice,
+    User,
+    UserContact,
+    UserSession,
+)
 from app.errors import ApiError
 from app.mail import templates
 from app.mail.sender import Mailer, get_mailer
+from app.modules.notifications.service import notify
 from app.modules.profile.views import me_view
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -32,7 +42,7 @@ from app.schemas.auth import (
 )
 from app.schemas.common import Message
 from app.security import ratelimit
-from app.security.crypto import encrypt
+from app.security.crypto import encrypt, lookup_hash
 from app.security.passwords import hash_password, needs_rehash, password_problem, verify_password
 from app.security.phones import normalise_phone
 from app.security.sessions import Db, Member, clear_cookie, now, revoke_all, start_session
@@ -44,6 +54,15 @@ MailerDep = Annotated[Mailer, Depends(get_mailer)]
 REGISTERED = "Thanks. Check your email for a link to confirm your address."
 RESET_SENT = "If an account uses that address, we've sent a link to choose a new password."
 RESENT = "If that address needs confirming, we've sent a new link."
+
+
+def _ip_of(request: Request) -> str | None:
+    forwarded = request.headers.get("x-forwarded-for")
+    return (
+        forwarded.split(",")[-1].strip()
+        if forwarded
+        else (request.client.host if request.client else None)
+    )
 
 
 def _ip(request: Request) -> str:
@@ -83,33 +102,132 @@ def _by_email(db: Db, email: str) -> User | None:
     ).scalar_one_or_none()
 
 
+DEVICE_COOKIE = "__Host-rise20_device"
+DEVICE_HEADER = "x-rise20-device"
+
+
+def _flag(db: Db, key: str, default: bool) -> bool:
+    row = db.get(AppConfig, key)
+    return bool(row.value) if row is not None else default
+
+
+def _device_marker(request: Request) -> str | None:
+    """The browser's marker, from its cookie or (if cookies were cleared) local storage."""
+    marker = request.cookies.get(DEVICE_COOKIE) or request.headers.get(DEVICE_HEADER)
+    return marker if marker and 20 <= len(marker) <= 200 else None
+
+
+def _device_taken(db: Db, marker: str | None, *, except_user: uuid.UUID | None) -> bool:
+    """True if this browser already created an account that went past sign-up."""
+    if marker is None:
+        return False
+    stmt = (
+        select(SignupDevice.user_id)
+        .join(User, User.id == SignupDevice.user_id)
+        .where(
+            SignupDevice.device_hash == hash_token(marker),
+            SignupDevice.released_at.is_(None),
+            User.account_status != "pending_verification",
+        )
+    )
+    if except_user is not None:
+        stmt = stmt.where(SignupDevice.user_id != except_user)
+    return db.execute(stmt.limit(1)).first() is not None
+
+
+def _set_device(response: Response, marker: str) -> None:
+    response.set_cookie(
+        DEVICE_COOKIE,
+        marker,
+        max_age=10 * 365 * 24 * 3600,
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["X-Rise20-Device"] = marker
+
+
+def _valid_invitation(db: Db, token: str | None) -> Invitation | None:
+    if not token:
+        return None
+    invitation = db.execute(
+        select(Invitation).where(Invitation.token_hash == hash_token(token)).with_for_update()
+    ).scalar_one_or_none()
+    if (
+        invitation is None
+        or invitation.used_at is not None
+        or invitation.revoked_at is not None
+        or invitation.expires_at <= now()
+    ):
+        return None
+    return invitation
+
+
+def _phone_owner(db: Db, phone: str) -> uuid.UUID | None:
+    return db.execute(
+        select(UserContact.user_id).where(UserContact.phone_lookup == lookup_hash(phone, "phone"))
+    ).scalar_one_or_none()
+
+
 @router.post("/register", status_code=202, response_model=Message, operation_id="register")
 def register(
-    body: RegisterRequest, request: Request, db: Db, mailer: MailerDep, tasks: BackgroundTasks
+    body: RegisterRequest,
+    request: Request,
+    response: Response,
+    db: Db,
+    mailer: MailerDep,
+    tasks: BackgroundTasks,
 ) -> Message:
     s = get_settings()
     ratelimit.enforce(db, f"register:ip:{_ip(request)}", limit=10, window=timedelta(hours=1))
+
+    # Invitation-only sign-up (setting registration.invitation_only, on by default).
+    invitation = _valid_invitation(db, body.invitation_token)
+    if _flag(db, "registration.invitation_only", True) and invitation is None:
+        raise ApiError(
+            403,
+            "You need a valid invitation link to join. Ask a member for a new one; links expire after 6 hours.",
+            code="invitation_required",
+        )
+
+    existing = _by_email(db, body.email)
+    unconfirmed = existing if existing is not None and existing.email_verified_at is None else None
+
+    # One account per browser (setting registration.one_account_per_device, on by default).
+    marker = _device_marker(request)
+    if _flag(db, "registration.one_account_per_device", True) and _device_taken(
+        db, marker, except_user=unconfirmed.id if unconfirmed else None
+    ):
+        raise ApiError(
+            403,
+            "An account was already created on this device. Only one account is allowed per device. "
+            "If you think this is wrong, contact support.",
+            code="device_has_account",
+        )
 
     fields: dict[str, str] = {}
     problem = password_problem(body.password, username=body.username, email=body.email)
     if problem:
         fields["password"] = problem
-    phone = None
-    if body.phone:
-        phone = normalise_phone(body.phone, body.country)
-        if phone is None:
-            fields["phone"] = "Enter a valid phone number, like +237 6XX XX XX XX."
-    username_taken = db.execute(
+    phone = normalise_phone(body.phone, body.country)
+    if phone is None:
+        fields["phone"] = "Enter a valid phone number, like +237 6XX XX XX XX."
+    else:
+        owner = _phone_owner(db, phone)
+        if owner is not None and (unconfirmed is None or owner != unconfirmed.id):
+            fields["phone"] = "This phone number is already used by another account."
+    username_owner = db.execute(
         select(User.id).where(func.lower(User.username) == body.username.lower())
-    ).first()
-    if username_taken:
+    ).scalar_one_or_none()
+    if username_owner is not None and (unconfirmed is None or username_owner != unconfirmed.id):
         # Usernames are public, so saying one is taken reveals nothing private.
         fields["username"] = "That username is taken. Try another."
     if fields:
         raise ApiError(422, "Some fields need attention.", fields=fields)
+    assert phone is not None
 
-    existing = _by_email(db, body.email)
-    if existing is not None and existing.email_verified_at is not None:
+    if existing is not None and unconfirmed is None:
         hash_password(body.password)  # same work as a real sign-up
         if ratelimit.hit(
             db, f"register:notice:{existing.email.lower()}", limit=2, window=timedelta(days=1)
@@ -120,78 +238,77 @@ def register(
             )
         db.commit()
         return Message(message=REGISTERED)
-    if existing is not None:
+
+    if unconfirmed is not None:
         # The address was never confirmed, so the earlier sign-up proves nothing. Replace all of
         # it with this one; only the inbox owner can finish either.
         if not ratelimit.hit(
-            db, f"register:verify:{existing.email.lower()}", limit=3, window=timedelta(hours=1)
+            db, f"register:verify:{unconfirmed.email.lower()}", limit=3, window=timedelta(hours=1)
         ):
             db.commit()
             return Message(message=REGISTERED)
-        contact = db.get(UserContact, existing.id)
+        user = unconfirmed
+        contact = db.get(UserContact, user.id)
         if contact is not None:
             db.delete(contact)
-        if phone:
-            db.add(UserContact(user_id=existing.id, phone_ciphertext=encrypt(phone)))
-        privacy = db.get(ProfilePrivacy, existing.id)
+        privacy = db.get(ProfilePrivacy, user.id)
         if privacy is not None:
             db.delete(privacy)
         db.flush()
-        db.add(ProfilePrivacy(user_id=existing.id))
-        _expire_tokens(db, existing.id, "password_reset")
-        existing.username = body.username
-        existing.display_name = body.display_name
-        existing.country = body.country
-        existing.password_hash = hash_password(body.password)
-        _expire_tokens(db, existing.id, "email_verification")
-        raw = _issue(db, existing, "email_verification", timedelta(hours=s.verification_hours))
-        db.commit()
-        tasks.add_task(
-            mailer.send,
-            templates.verify_email(
-                existing.email, _link("/verify-email", raw), s.verification_hours
-            ),
+        _expire_tokens(db, user.id, "password_reset")
+        _expire_tokens(db, user.id, "email_verification")
+        user.username = body.username
+        user.display_name = body.display_name
+        user.country = body.country
+        user.password_hash = hash_password(body.password)
+    else:
+        user = User(
+            username=body.username,
+            display_name=body.display_name,
+            email=body.email,
+            country=body.country,
+            password_hash=hash_password(body.password),
+            current_level_id=1,
         )
-        return Message(message=REGISTERED)
-
-    user = User(
-        username=body.username,
-        display_name=body.display_name,
-        email=body.email,
-        country=body.country,
-        password_hash=hash_password(body.password),
-        current_level_id=1,
-    )
-    db.add(user)
+        db.add(user)
     try:
+        db.flush()
+        db.add(ProfilePrivacy(user_id=user.id))
+        db.add(
+            UserContact(
+                user_id=user.id,
+                phone_ciphertext=encrypt(phone),
+                phone_lookup=lookup_hash(phone, "phone"),
+            )
+        )
         db.flush()
     except IntegrityError:
         db.rollback()
-        return Message(message=REGISTERED)
-    db.add(ProfilePrivacy(user_id=user.id))
-    if phone:
-        db.add(UserContact(user_id=user.id, phone_ciphertext=encrypt(phone)))
+        raise ApiError(
+            422,
+            "Some fields need attention.",
+            fields={"phone": "This phone number is already used by another account."},
+        ) from None
 
-    if body.invitation_token:
-        invitation = db.execute(
-            select(Invitation)
-            .where(Invitation.token_hash == hash_token(body.invitation_token))
-            .with_for_update()
-        ).scalar_one_or_none()
-        if (
-            invitation
-            and invitation.used_at is None
-            and invitation.revoked_at is None
-            and invitation.expires_at > now()
-        ):
-            invitation.used_at = now()
-            invitation.used_by_user_id = user.id
+    if invitation is not None:
+        invitation.used_at = now()
+        invitation.used_by_user_id = user.id
+        notify(db, invitation.inviter_user_id, "invitation.used", email=False)
 
+    marker = marker or new_token()[0]
+    if db.get(SignupDevice, (hash_token(marker), user.id)) is None:
+        db.add(SignupDevice(device_hash=hash_token(marker), user_id=user.id))
     raw = _issue(db, user, "email_verification", timedelta(hours=s.verification_hours))
     audit.record(
-        db, actor=user.id, action="account.register", target_type="user", target_id=user.id
+        db,
+        actor=user.id,
+        action="account.register",
+        target_type="user",
+        target_id=user.id,
+        metadata={"invitation": str(invitation.id)} if invitation else None,
     )
     db.commit()
+    _set_device(response, marker)
     tasks.add_task(
         mailer.send,
         templates.verify_email(user.email, _link("/verify-email", raw), s.verification_hours),
@@ -281,8 +398,31 @@ def login(body: LoginRequest, request: Request, response: Response, db: Db) -> S
         )
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
-    start_session(db, user, request, response)
+
+    # Recognise the browser, as large providers do: a long-lived random marker. A sign-in from
+    # a browser this member has never used before triggers a security alert (PRD §14).
+    marker = _device_marker(request) or new_token()[0]
+    device = hash_token(marker)
+    seen_before = db.execute(
+        select(UserSession.id)
+        .where(UserSession.user_id == user.id, UserSession.device_hash == device)
+        .limit(1)
+    ).first() or db.get(SignupDevice, (device, user.id))
+    had_sessions = db.execute(
+        select(UserSession.id).where(UserSession.user_id == user.id).limit(1)
+    ).first()
+    start_session(db, user, request, response, device_hash=device)
+    if had_sessions and not seen_before:
+        where = _network(str(_ip_of(request))) if _ip_of(request) else None
+        notify(
+            db,
+            user.id,
+            "security.new_sign_in",
+            device=_device(request.headers.get("user-agent")) or "a new device",
+            where=where or "an unknown network",
+        )
     db.commit()
+    _set_device(response, marker)
     return SignedIn(user=me_view(db, user))
 
 

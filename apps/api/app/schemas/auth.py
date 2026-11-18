@@ -23,11 +23,12 @@ class RegisterRequest(RequestModel):
     display_name: DisplayName
     username: Username
     email: Email
-    phone: PhoneNumber | None = None
+    phone: PhoneNumber = Field(description="Required. One account per phone number.")
     country: CountryCode
     password: Password
     invitation_token: Token | None = Field(
-        default=None, description="Optional. Used up when this form is submitted."
+        default=None,
+        description="Required while sign-up is invitation-only (the default). Used up when this form is submitted.",
     )
 
 

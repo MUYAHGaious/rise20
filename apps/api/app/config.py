@@ -1,5 +1,6 @@
 """Settings read from environment variables (prefix RISE20_)."""
 
+import os
 from functools import lru_cache
 
 from pydantic import Field, PostgresDsn, model_validator
@@ -29,7 +30,7 @@ class Settings(BaseSettings):
     verification_hours: int = 24
     reset_minutes: int = 30
     invitation_hours: int = 6
-    trusted_proxies: list[str] = []
+    trusted_proxies: list[str] = ["127.0.0.1", "::1"]
     """Peers allowed to set X-Forwarded-For (Caddy). Requests from anyone else use their own address."""
 
     smtp_host: str = "localhost"
@@ -43,6 +44,12 @@ class Settings(BaseSettings):
     def _production_needs_real_secrets(self) -> Settings:
         if self.environment == "production" and self.contact_encryption_key == DEV_CONTACT_KEY:
             raise ValueError("Set RISE20_CONTACT_ENCRYPTION_KEY in production")
+        if self.environment == "production" and "RISE20_TRUSTED_PROXIES" not in os.environ:
+            # Behind Caddy every request comes from the proxy, so per-client rate limits only
+            # work if its exact address is configured for this deployment.
+            raise ValueError(
+                "Set RISE20_TRUSTED_PROXIES to the reverse proxy's address in production"
+            )
         return self
 
 

@@ -4,9 +4,24 @@ import pytest
 
 from app.security.sessions import COOKIE_NAME
 from tests.conftest import Api
-from tests.helpers import PASSWORD, new_identity, register, register_and_verify, sign_in
+from tests.helpers import (
+    PASSWORD,
+    fresh_device,
+    new_identity,
+    new_invitation,
+    register,
+    register_and_verify,
+    sign_in,
+)
 
 pytestmark = pytest.mark.db
+
+
+def post_register(api: Api, body: dict[str, str]):
+    fresh_device(api)
+    return api.client.post(
+        "/api/v1/auth/register", json={"invitation_token": new_invitation(api)} | body
+    )
 
 
 def test_register_sends_a_verification_link(api: Api) -> None:
@@ -57,7 +72,7 @@ def test_registering_an_existing_email_looks_the_same(api: Api) -> None:
     """No account enumeration: same status and message; the owner gets a notice instead."""
     first = register_and_verify(api)
     second = new_identity() | {"email": first["email"].upper()}
-    response = api.client.post("/api/v1/auth/register", json=second)
+    response = post_register(api, second)
     assert response.status_code == 202
     assert response.json() == {
         "message": "Thanks. Check your email for a link to confirm your address."
@@ -84,7 +99,7 @@ def test_weak_and_personal_passwords_are_refused(api: Api) -> None:
         ("password1234", "too common"),
         (f"{body['username']}xyz123", "username"),
     ]:
-        response = api.client.post("/api/v1/auth/register", json=body | {"password": password})
+        response = post_register(api, body | {"password": password})
         assert response.status_code == 422, password
         fields = {f["field"]: f["message"] for f in response.json()["error"]["fields"]}
         assert expected in fields["password"]
@@ -92,15 +107,13 @@ def test_weak_and_personal_passwords_are_refused(api: Api) -> None:
 
 def test_taken_username_is_reported_on_the_field(api: Api) -> None:
     first = register(api)
-    response = api.client.post(
-        "/api/v1/auth/register", json=new_identity() | {"username": first["username"]}
-    )
+    response = post_register(api, new_identity() | {"username": first["username"]})
     assert response.status_code == 422
     assert response.json()["error"]["fields"][0]["field"] == "username"
 
 
 def test_invalid_phone_is_refused_and_valid_phone_is_stored_privately(api: Api) -> None:
-    bad = api.client.post("/api/v1/auth/register", json=new_identity() | {"phone": "12"})
+    bad = post_register(api, new_identity() | {"phone": "12"})
     assert bad.status_code == 422
     body = register_and_verify(api, phone="6 90 00 01 23")
     me = sign_in(api, body)["user"]
@@ -186,7 +199,7 @@ def test_repeated_failed_sign_ins_are_rate_limited(api: Api) -> None:
 
 
 def test_errors_use_one_shape(api: Api) -> None:
-    response = api.client.post("/api/v1/auth/register", json={"email": "not-an-email"})
+    response = post_register(api, {"email": "not-an-email"})
     assert response.status_code == 422
     error = response.json()["error"]
     assert error["code"] == "validation_failed"
@@ -198,7 +211,7 @@ def test_signing_up_again_before_confirming_replaces_the_first_attempt(api: Api)
     stranger = register(api, password="stranger pass phrase")
     stale_token = api.link_token(stranger["email"])
     owner = new_identity() | {"email": stranger["email"], "password": "owner pass phrase 1"}
-    assert api.client.post("/api/v1/auth/register", json=owner).status_code == 202
+    assert post_register(api, owner).status_code == 202
     assert (
         api.client.post("/api/v1/auth/verify-email", json={"token": stale_token}).status_code == 400
     )
@@ -244,9 +257,7 @@ def test_reset_confirms_an_unconfirmed_address(api: Api) -> None:
 
 def test_display_names_cannot_carry_links_or_line_breaks(api: Api) -> None:
     for name in ["Visit https://evil.example", "Line\nbreak", "<b>bold</b>"]:
-        response = api.client.post(
-            "/api/v1/auth/register", json=new_identity() | {"display_name": name}
-        )
+        response = post_register(api, new_identity() | {"display_name": name})
         assert response.status_code == 422, name
 
 
@@ -263,3 +274,72 @@ def test_forwarded_address_is_ignored_from_untrusted_peers() -> None:
     assert client_ip("6.6.6.6", "203.0.113.9") == "203.0.113.9"
     assert client_ip("203.0.113.9, 127.0.0.1", "127.0.0.1") == "203.0.113.9"
     assert client_ip("1.2.3.4, 203.0.113.9", "127.0.0.1") == "203.0.113.9"
+
+
+# ---------------------------------------------------------------- invitation-only, one per phone, one per device
+
+
+def test_sign_up_needs_a_valid_invitation(api: Api) -> None:
+    fresh_device(api)
+    missing = api.client.post("/api/v1/auth/register", json=new_identity())
+    assert missing.status_code == 403
+    assert missing.json()["error"]["code"] == "invitation_required"
+    expired = api.client.post(
+        "/api/v1/auth/register",
+        json=new_identity() | {"invitation_token": new_invitation(api, hours=-1)},
+    )
+    assert expired.json()["error"]["code"] == "invitation_required"
+
+
+def test_an_invitation_works_only_once(api: Api) -> None:
+    token = new_invitation(api)
+    assert post_register(api, new_identity() | {"invitation_token": token}).status_code == 202
+    fresh_device(api)
+    again = api.client.post(
+        "/api/v1/auth/register", json=new_identity() | {"invitation_token": token}
+    )
+    assert again.json()["error"]["code"] == "invitation_required"
+
+
+def test_one_account_per_phone_number(api: Api) -> None:
+    first = register_and_verify(api)
+    same_phone = post_register(api, new_identity() | {"phone": "+237" + first["phone"]})
+    assert same_phone.status_code == 422
+    assert (
+        same_phone.json()["error"]["fields"][0]["message"]
+        == "This phone number is already used by another account."
+    )
+
+
+def test_one_account_per_device(api: Api) -> None:
+    body = new_identity() | {"invitation_token": new_invitation(api)}
+    fresh_device(api)
+    assert api.client.post("/api/v1/auth/register", json=body).status_code == 202
+    marker = api.client.cookies.get("__Host-rise20_device")
+    assert marker
+    api.client.post("/api/v1/auth/verify-email", json={"token": api.link_token(body["email"])})
+
+    second = api.client.post(
+        "/api/v1/auth/register", json=new_identity() | {"invitation_token": new_invitation(api)}
+    )
+    assert second.status_code == 403
+    assert second.json()["error"]["code"] == "device_has_account"
+
+    # Clearing cookies doesn't help: the page also sends the marker it kept in local storage.
+    api.client.cookies.clear()
+    third = api.client.post(
+        "/api/v1/auth/register",
+        json=new_identity() | {"invitation_token": new_invitation(api)},
+        headers={"X-Rise20-Device": marker},
+    )
+    assert third.json()["error"]["code"] == "device_has_account"
+
+
+def test_sign_in_from_a_new_device_raises_an_alert(api: Api) -> None:
+    body = register_and_verify(api)
+    sign_in(api, body)
+    sign_in(api, body)  # same browser: no alert
+    fresh_device(api)
+    sign_in(api, body)  # unfamiliar browser
+    events = [n["event_type"] for n in api.client.get("/api/v1/notifications").json()["items"]]
+    assert events.count("security.new_sign_in") == 1

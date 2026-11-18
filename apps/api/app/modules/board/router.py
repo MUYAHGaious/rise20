@@ -37,9 +37,9 @@ from app.modules.common import (
     encode_cursor,
     group_ref,
     member_ref,
-    notify,
     users_by_id,
 )
+from app.modules.notifications.service import notify
 from app.modules.profile.views import level_ref
 from app.schemas.board import (
     ActivityItem,

@@ -8,7 +8,7 @@ from typing import Final
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import CommunityGroup, CommunityLevel, Notification, User
+from app.db.models import CommunityGroup, CommunityLevel, User
 from app.domain.initials import initials
 from app.errors import ApiError
 from app.schemas.common import GroupRef, LevelRef, MemberRef
@@ -61,7 +61,10 @@ def decode_cursor(cursor: str | None) -> tuple[datetime, uuid.UUID] | None:
 # Title and body per event type. Parameters fill the {placeholders}.
 TEMPLATES: Final[dict[str, tuple[str, str]]] = {
     "account.verified": ("Email confirmed", "Thanks, your email address is confirmed."),
-    "security.new_sign_in": ("New sign-in", "Your account was signed in on {device}."),
+    "security.new_sign_in": (
+        "New sign-in on a new device",
+        "Your account was just signed in on {device} from {where}. If this wasn't you, change your password and sign out other devices in Profile.",
+    ),
     "account.status": ("Account {status}", "Your account is now {status}. {reason}"),
     "group.assigned": ("You have a new position", "You were placed on {board} as a {role}."),
     "group.vacated": ("Your position changed", "You are no longer seated on {board}."),
@@ -87,8 +90,3 @@ def render(event_type: str, params: dict[str, str]) -> tuple[str, str]:
     title, body = TEMPLATES.get(event_type, ("Update", "You have a new update."))
     values = _Missing(params)
     return title.format_map(values), body.format_map(values).strip()
-
-
-def notify(db: Session, user_id: uuid.UUID, event_type: str, **params: str) -> None:
-    """Add an in-app notification in the current transaction."""
-    db.add(Notification(user_id=user_id, event_type=event_type, params=params))

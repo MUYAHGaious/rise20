@@ -28,7 +28,7 @@ from app.schemas.profile import (
     UpdateProfileRequest,
 )
 from app.schemas.profile import NotificationPreference as PreferenceOut
-from app.security.crypto import encrypt
+from app.security.crypto import encrypt, lookup_hash
 from app.security.phones import normalise_phone
 from app.security.sessions import Db, Member, now
 
@@ -70,13 +70,27 @@ def update_me(body: UpdateProfileRequest, current: Member, db: Db) -> Me:
                 continue
             raw: str | None = getattr(body, name)
             if raw is None or not raw.strip():
+                if name == "phone":
+                    fields[name] = (
+                        "A phone number is required. You can change it, but not remove it."
+                    )
+                    continue
                 setattr(contact, f"{name}_ciphertext", None)
                 continue
             e164 = normalise_phone(raw, user.country)
             if e164 is None:
                 fields[name] = "Enter a valid phone number, like +237 6XX XX XX XX."
-            else:
-                setattr(contact, f"{name}_ciphertext", encrypt(e164))
+                continue
+            if name == "phone":
+                lookup = lookup_hash(e164, "phone")
+                owner = db.execute(
+                    select(UserContact.user_id).where(UserContact.phone_lookup == lookup)
+                ).scalar_one_or_none()
+                if owner is not None and owner != user.id:
+                    fields[name] = "This phone number is already used by another account."
+                    continue
+                contact.phone_lookup = lookup
+            setattr(contact, f"{name}_ciphertext", encrypt(e164))
         if fields:
             raise ApiError(422, "Some fields need attention.", fields=fields)
         contact.updated_at = now()
