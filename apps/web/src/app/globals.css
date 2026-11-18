@@ -22,9 +22,10 @@
   --color-success: #6ee7b7;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-display: var(--font-sora), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
-  --radius-card: 1rem;
+  --color-surface: #18263f;
+  --radius-card: 1.5rem;
 }
 
 :root {
@@ -38,9 +39,20 @@ html {
 }
 
 body {
-  background: var(--color-ink);
+  /* Depth instead of a flat fill: a faint gold glow top-right, a lighter navy pool top-left. */
+  background:
+    radial-gradient(60rem 28rem at 110% -10%, rgb(231 193 111 / 0.1), transparent 60%),
+    radial-gradient(48rem 30rem at -10% 0%, rgb(59 92 140 / 0.28), transparent 65%),
+    var(--color-ink);
+  background-attachment: fixed;
   color: var(--color-text);
   font-family: var(--font-sans);
+}
+
+.gold-card {
+  background: linear-gradient(135deg, #f6e2b3 0%, #e7c16f 42%, #c49a48 100%);
+  color: var(--color-ink);
+  box-shadow: 0 18px 40px -18px rgb(231 193 111 / 0.55);
 }
 
 /* Visible focus on every interactive element, 3:1+ against navy. */
@@ -63,3 +75,4 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+

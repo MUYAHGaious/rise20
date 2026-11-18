@@ -51,7 +51,7 @@ function badgeText(item: NavItem, badges: Badges): string {
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span aria-hidden="true" className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold leading-5 text-ink">
+    <span aria-hidden="true" className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold leading-5 text-ink ring-2 ring-ink">
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -81,30 +81,30 @@ export function AppShell({
 
   return (
     <div className="lg:flex">
-      <a href="#main" className="sr-only z-50 rounded-lg bg-gold px-4 py-2 text-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
+      <a href="#main" className="sr-only z-50 rounded-full bg-gold px-4 py-2 text-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
 
       {/* Desktop: collapsible sidebar */}
       <nav
         aria-label="Main"
-        className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-ink-deep/60 py-4 transition-[width] lg:flex ${
-          collapsed ? "w-[72px] px-2" : "w-60 px-3"
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col bg-ink-deep/50 py-5 ring-1 ring-white/5 transition-[width] lg:flex ${
+          collapsed ? "w-[76px] px-2.5" : "w-64 px-4"
         }`}
       >
-        <div className={`mb-6 flex items-center ${collapsed ? "justify-center" : "justify-between px-2"}`}>
-          {collapsed ? null : <span className="font-display text-xl font-bold tracking-wide text-gold">RISE 20</span>}
+        <div className={`mb-8 flex items-center ${collapsed ? "justify-center" : "justify-between pl-2"}`}>
+          {collapsed ? null : <span className="font-display text-xl font-bold tracking-tight text-gold">RISE 20</span>}
           <button
             type="button"
             onClick={() => storeCollapsed(!collapsed)}
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-            className="grid size-11 place-items-center rounded-lg text-muted hover:bg-panel hover:text-white"
+            className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface hover:text-white"
           >
             {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
           </button>
         </div>
-        <ul className="grid gap-1">
+        <ul className="grid gap-1.5">
           {items.map((item) => {
             const active = isActive(item.href);
             const count = item.badgeKey ? badges[item.badgeKey] : 0;
@@ -115,17 +115,17 @@ export function AppShell({
                   aria-current={active ? "page" : undefined}
                   aria-label={collapsed ? `${item.label}${badgeText(item, badges)}` : undefined}
                   title={collapsed ? item.label : undefined}
-                  className={`relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium ${
-                    active ? "bg-panel text-gold" : "text-muted hover:bg-panel/60 hover:text-white"
-                  } ${collapsed ? "justify-center" : ""}`}
+                  className={`relative flex min-h-12 items-center gap-3 rounded-full px-4 text-[15px] font-medium ${
+                    active ? "bg-gold text-ink" : "text-muted hover:bg-surface hover:text-white"
+                  } ${collapsed ? "justify-center px-0" : ""}`}
                 >
                   <item.icon />
                   {collapsed ? (
-                    count > 0 ? <span aria-hidden="true" className="absolute top-2 right-3 size-2 rounded-full bg-gold" /> : null
+                    count > 0 ? <span aria-hidden="true" className="absolute top-2 right-3 size-2.5 rounded-full bg-gold ring-2 ring-ink" /> : null
                   ) : (
                     <>
                       <span className="flex-1">{item.label}</span>
-                      <Badge count={count} />
+                      {active ? null : <Badge count={count} />}
                       {count > 0 ? <span className="sr-only">{badgeText(item, badges)}</span> : null}
                     </>
                   )}
@@ -134,23 +134,34 @@ export function AppShell({
             );
           })}
         </ul>
-        <div className={`mt-auto flex items-center gap-3 rounded-xl p-2 ${collapsed ? "justify-center" : ""}`}>
-          <span className="grid size-9 place-items-center rounded-full border-2 border-gold bg-ink text-xs font-bold text-gold-soft" aria-hidden="true">
+        <div className={`mt-auto flex items-center gap-3 rounded-full bg-surface/80 p-2 ${collapsed ? "justify-center" : ""}`}>
+          <span className="gold-card grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold shadow-none" aria-hidden="true">
             {member.initials}
           </span>
-          {collapsed ? <span className="sr-only">{member.name}</span> : <span className="truncate text-sm">{member.name}</span>}
+          {collapsed ? <span className="sr-only">{member.name}</span> : <span className="truncate pr-3 text-sm font-medium">{member.name}</span>}
         </div>
       </nav>
 
       <div className="min-w-0 flex-1">
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 pt-5 pb-28 sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">
+        {/* Phone: slim top bar with the wordmark and the member's avatar */}
+        <header className="flex items-center justify-between px-5 pt-4 lg:hidden">
+          <span className="font-display text-lg font-bold tracking-tight text-gold">RISE 20</span>
+          <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center rounded-full text-sm font-bold shadow-none">
+            {member.initials}
+            <span className="sr-only">, {member.name}, profile</span>
+          </Link>
+        </header>
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-xl px-5 pt-5 pb-32 lg:max-w-5xl lg:px-10 lg:pt-10 lg:pb-12">
           {children}
         </main>
       </div>
 
-      {/* Phone and tablet: bottom bar with four destinations plus More */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ink-deep/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
+      {/* Phone and tablet: floating pill bar with four destinations plus More */}
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-[1.75rem] bg-[#16233b]/95 px-2 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.7)] ring-1 ring-white/10 backdrop-blur lg:hidden"
+      >
+        <ul className="grid grid-cols-5">
           {items
             .filter((i) => i.primary)
             .map((item) => {
@@ -161,12 +172,12 @@ export function AppShell({
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`relative flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-gold" : "text-muted"}`}
+                    className={`flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-white" : "text-muted"}`}
                   >
-                    <span className="relative">
-                      <item.icon size={22} />
+                    <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "bg-gold text-ink" : ""}`}>
+                      <item.icon size={21} />
                       {count > 0 ? (
-                        <span className="absolute -top-1.5 -right-3">
+                        <span className="absolute -top-1.5 right-0.5">
                           <Badge count={count} />
                         </span>
                       ) : null}
@@ -182,9 +193,11 @@ export function AppShell({
               type="button"
               onClick={() => more.current?.showModal()}
               aria-haspopup="dialog"
-              className={`flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium ${moreActive ? "text-gold" : "text-muted"}`}
+              className={`flex min-h-[4.25rem] w-full flex-col items-center justify-center gap-1 text-[11px] font-medium ${moreActive ? "text-white" : "text-muted"}`}
             >
-              <MoreIcon size={22} />
+              <span className={`grid h-8 w-14 place-items-center rounded-full ${moreActive ? "bg-gold text-ink" : ""}`}>
+                <MoreIcon size={21} />
+              </span>
               <span>More</span>
             </button>
           </li>
@@ -197,24 +210,27 @@ export function AppShell({
         onClick={(e) => {
           if (e.target === e.currentTarget) more.current?.close();
         }}
-        className="mt-auto mb-0 w-full max-w-full rounded-t-2xl border border-line bg-panel p-0 text-white lg:hidden"
+        className="mt-auto mb-0 w-full max-w-full rounded-t-[1.75rem] bg-surface p-0 text-white ring-1 ring-white/10 lg:hidden"
       >
-        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-widest text-muted">More</h2>
-            <button type="button" autoFocus onClick={() => more.current?.close()} aria-label="Close" className="grid size-11 place-items-center rounded-full text-muted hover:text-white">
+        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-display text-lg font-semibold">More</h2>
+            <button type="button" autoFocus onClick={() => more.current?.close()} aria-label="Close" className="grid size-11 place-items-center rounded-full bg-ink/60 text-muted hover:text-white">
               <CrossIcon size={18} />
             </button>
           </div>
-          <ul className="grid gap-1">
+          <ul className="grid gap-1.5">
             {secondary.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
                   aria-current={isActive(item.href) ? "page" : undefined}
-                  className={`flex min-h-12 items-center gap-3 rounded-xl px-3 ${isActive(item.href) ? "bg-ink text-gold" : "hover:bg-ink/60"}`}
+                  className={`flex min-h-14 items-center gap-4 rounded-2xl px-3 font-medium ${isActive(item.href) ? "bg-gold text-ink" : "hover:bg-ink/50"}`}
                 >
-                  <item.icon /> {item.label}
+                  <span className={`grid size-10 place-items-center rounded-full ${isActive(item.href) ? "bg-ink/15" : "bg-ink/60 text-gold"}`}>
+                    <item.icon />
+                  </span>
+                  {item.label}
                 </Link>
               </li>
             ))}
