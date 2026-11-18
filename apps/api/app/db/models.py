@@ -525,6 +525,9 @@ class EmailDelivery(Base):
     announcement_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("announcement.id", ondelete="SET NULL"), index=True
     )
+    notification_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("notification.id", ondelete="CASCADE"), index=True
+    )
     created_at: Mapped[CreatedAt]
     sent_at: Mapped[Timestamp | None]
 

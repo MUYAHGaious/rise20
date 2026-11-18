@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     verification_hours: int = 24
     reset_minutes: int = 30
     invitation_hours: int = 6
-    trusted_proxies: list[str] = ["127.0.0.1", "::1", "172.16.0.0/12"]
+    trusted_proxies: list[str] = []
     """Peers allowed to set X-Forwarded-For (Caddy). Requests from anyone else use their own address."""
 
     smtp_host: str = "localhost"

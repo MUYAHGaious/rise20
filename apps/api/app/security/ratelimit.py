@@ -57,8 +57,12 @@ def client_ip(forwarded_for: str | None, peer: str | None) -> str:
     proxies = get_settings().trusted_proxies
     ip = peer or "unknown"
     if forwarded_for and peer and _trusted(peer, proxies):
-        hops = [h.strip() for h in forwarded_for.split(",") if h.strip()]
-        for hop in reversed(hops):
+        for raw in reversed(forwarded_for.split(",")):
+            hop = raw.strip()
+            try:
+                ipaddress.ip_address(hop)
+            except ValueError:
+                break  # not an address: keep the last good one
             ip = hop
             if not _trusted(hop, proxies):
                 break

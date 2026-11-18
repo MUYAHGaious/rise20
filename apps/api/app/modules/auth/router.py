@@ -121,8 +121,24 @@ def register(
         db.commit()
         return Message(message=REGISTERED)
     if existing is not None:
-        # The address was never confirmed, so the earlier sign-up proves nothing. Replace its
-        # details and links with this one; only the inbox owner can finish either.
+        # The address was never confirmed, so the earlier sign-up proves nothing. Replace all of
+        # it with this one; only the inbox owner can finish either.
+        if not ratelimit.hit(
+            db, f"register:verify:{existing.email.lower()}", limit=3, window=timedelta(hours=1)
+        ):
+            db.commit()
+            return Message(message=REGISTERED)
+        contact = db.get(UserContact, existing.id)
+        if contact is not None:
+            db.delete(contact)
+        if phone:
+            db.add(UserContact(user_id=existing.id, phone_ciphertext=encrypt(phone)))
+        privacy = db.get(ProfilePrivacy, existing.id)
+        if privacy is not None:
+            db.delete(privacy)
+        db.flush()
+        db.add(ProfilePrivacy(user_id=existing.id))
+        _expire_tokens(db, existing.id, "password_reset")
         existing.username = body.username
         existing.display_name = body.display_name
         existing.country = body.country
