@@ -1,0 +1,7052 @@
+openapi: 3.1.0
+info:
+  title: RISE 20 API
+  version: 0.1.0
+  description: 'Contract for the RISE 20 web app and any future mobile client.
+
+
+    - All routes are under `/api/v1` on the same origin as the website.
+
+    - Signed-in calls use the HttpOnly `__Host-rise20_session` cookie; state-changing calls must come
+    from the site''s own origin.
+
+    - Errors use one shape: `{error: {code, message, fields}}`.
+
+    - Contact details (phone, WhatsApp, email) are returned only where the owner shared them with the
+    viewer.
+
+    - No money is handled: there are no payment, transfer or payout operations.'
+servers:
+- url: /
+tags:
+- name: admin
+- name: auth
+- name: chat
+- name: community
+- name: dashboard
+- name: groups
+- name: invitations
+- name: members
+- name: notifications
+- name: profile
+- name: reviews
+- name: support
+- name: system
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      tags:
+      - system
+      summary: Service health
+      description: 'Returns `{"status": "ok"}` when the API is up.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/config/labels:
+    get:
+      operationId: getLabels
+      tags:
+      - system
+      summary: Display labels for roles, levels and statuses
+      description: '**Access:** Anyone.'
+      x-rise20-access: public
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Labels'
+  /api/v1/events:
+    get:
+      operationId: streamEvents
+      tags:
+      - system
+      summary: Live updates (Server-Sent Events)
+      description: 'Event types: `chat.message`, `chat.message_updated`, `notification`, `board.updated`.
+        Each event carries an `id`; after reconnecting, catch up with `GET /channels/{channel_id}/messages?after_seq=`.
+        Access is re-checked for every event.
+
+
+        **Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: &id001
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      tags:
+      - auth
+      summary: Create an account
+      description: 'Always answers 202 with the same message, whether or not the email or username is
+        already registered, so the form cannot be used to discover accounts. A verification email follows.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema: &id002
+                $ref: '#/components/schemas/Message'
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      tags:
+      - auth
+      summary: Confirm an email address
+      description: '**Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id002
+        '400':
+          description: The request could not be applied (for example an expired or used link)
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/resend-verification:
+    post:
+      operationId: resendVerification
+      tags:
+      - auth
+      summary: Send the verification email again
+      description: '**Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &id003
+              $ref: '#/components/schemas/EmailOnlyRequest'
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema: *id002
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags:
+      - auth
+      summary: Sign in with email or username
+      description: 'Sets the `__Host-rise20_session` cookie. Wrong details give one generic 401.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedIn'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags:
+      - auth
+      summary: Sign out of this device
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags:
+      - auth
+      summary: Request a password-reset link
+      description: 'Same answer whether or not the email exists.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *id003
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema: *id002
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/reset-password:
+    post:
+      operationId: resetPassword
+      tags:
+      - auth
+      summary: Set a new password with a reset link
+      description: 'Signs out every session. The member then signs in with the new password.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id002
+        '400':
+          description: The request could not be applied (for example an expired or used link)
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/change-password:
+    post:
+      operationId: changePassword
+      tags:
+      - auth
+      summary: Change password
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Done
+        '400':
+          description: The request could not be applied (for example an expired or used link)
+          content:
+            application/json:
+              schema: *id001
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/sessions:
+    get:
+      operationId: listSessions
+      tags:
+      - auth
+      summary: List my active sessions
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/sessions/{session_id}:
+    delete:
+      operationId: revokeSession
+      tags:
+      - auth
+      summary: Sign out one session
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/sessions/revoke-others:
+    post:
+      operationId: revokeOtherSessions
+      tags:
+      - auth
+      summary: Sign out every other session
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/me:
+    get:
+      operationId: getMe
+      tags:
+      - profile
+      summary: My profile
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id004
+                $ref: '#/components/schemas/Me'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+    patch:
+      operationId: updateMe
+      tags:
+      - profile
+      summary: Edit my profile
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id004
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/me/privacy:
+    get:
+      operationId: getPrivacy
+      tags:
+      - profile
+      summary: My contact-sharing settings
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id005
+                $ref: '#/components/schemas/PrivacySettings'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+    patch:
+      operationId: updatePrivacy
+      tags:
+      - profile
+      summary: Change or revoke contact sharing
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePrivacyRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id005
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/me/privacy/history:
+    get:
+      operationId: getPrivacyHistory
+      tags:
+      - profile
+      summary: History of my sharing choices
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentHistory'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/me/notification-preferences:
+    get:
+      operationId: getNotificationPreferences
+      tags:
+      - profile
+      summary: My email notification preferences
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id006
+                $ref: '#/components/schemas/NotificationPreferences'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+    patch:
+      operationId: updateNotificationPreferences
+      tags:
+      - profile
+      summary: Change email notification preferences
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationPreferences'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id006
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/me/closure-request:
+    post:
+      operationId: requestAccountClosure
+      tags:
+      - profile
+      summary: Ask to close my account
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClosureRequestCreate'
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureRequestOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags:
+      - dashboard
+      summary: Dashboard overview
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummary'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/dashboard/activity:
+    get:
+      operationId: getDashboardActivity
+      tags:
+      - dashboard
+      summary: Recent activity
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/journey:
+    get:
+      operationId: getJourney
+      tags:
+      - dashboard
+      summary: My five-level journey
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Journey'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/groups/current:
+    get:
+      operationId: getCurrentBoard
+      tags:
+      - groups
+      summary: The board I sit on
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id007
+                $ref: '#/components/schemas/BoardView'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/groups/{group_id}:
+    get:
+      operationId: getBoard
+      tags:
+      - groups
+      summary: A board I belong to
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id007
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/groups/{group_id}/positions:
+    get:
+      operationId: listPositions
+      tags:
+      - groups
+      summary: The 15 seats of a board
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PositionList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/groups/{group_id}/members:
+    get:
+      operationId: listGroupMembers
+      tags:
+      - groups
+      summary: Members of a board
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupMemberList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/members/{member_id}/public-profile:
+    get:
+      operationId: getMemberCard
+      tags:
+      - members
+      summary: Member information card
+      description: 'Shows only what the viewer may see. Phone, WhatsApp and email appear only if the member
+        shared them with this viewer (PRD §7.2).
+
+
+        **Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberCard'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/review-types:
+    get:
+      operationId: listReviewTypes
+      tags:
+      - reviews
+      summary: Named review events
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewTypeList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/status-reviews:
+    get:
+      operationId: listStatusReviews
+      tags:
+      - reviews
+      summary: Reviews I may decide
+      description: '**Access:** Members authorised to review this board, moderators and administrators.'
+      x-rise20-access: reviewer
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - pending
+            - confirmed
+            - declined
+            type: string
+          - type: 'null'
+          default: null
+          title: Status
+      - name: group_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Group Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusReviewPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: createStatusReview
+      tags:
+      - reviews
+      summary: Open a review for a seated member
+      description: '**Access:** Members authorised to review this board, moderators and administrators.'
+      x-rise20-access: reviewer
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusReviewCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id008
+                $ref: '#/components/schemas/StatusReviewOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/status-reviews/{review_id}/decision:
+    post:
+      operationId: decideStatusReview
+      tags:
+      - reviews
+      summary: Confirm or decline a review
+      description: 'Records reviewer, time and event type; nobody can decide their own review.
+
+
+        **Access:** Members authorised to review this board, moderators and administrators.'
+      x-rise20-access: reviewer
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: review_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusReviewDecision'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id008
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/invitations:
+    post:
+      operationId: createInvitation
+      tags:
+      - invitations
+      summary: Create an invitation link
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationCreated'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+    get:
+      operationId: listInvitations
+      tags:
+      - invitations
+      summary: My invitation links
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/invitations/{invitation_id}/revoke:
+    post:
+      operationId: revokeInvitation
+      tags:
+      - invitations
+      summary: Revoke one of my links
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/invitations/check/{token}:
+    get:
+      operationId: checkInvitation
+      tags:
+      - invitations
+      summary: Check a link without using it
+      description: '**Access:** Anyone.'
+      x-rise20-access: public
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationCheck'
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/channels:
+    get:
+      operationId: listChannels
+      tags:
+      - chat
+      summary: My board chats
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/channels/{channel_id}/messages:
+    get:
+      operationId: listMessages
+      tags:
+      - chat
+      summary: Messages in a board chat
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: channel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: before_seq
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - minimum: 1
+            type: integer
+          - type: 'null'
+          default: null
+          description: Older messages, newest first.
+          title: Before Seq
+      - name: after_seq
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          description: Catch-up after reconnecting.
+          title: After Seq
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 50
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: sendMessage
+      tags:
+      - chat
+      summary: Send a message
+      description: 'Sending the same `client_message_id` twice returns the first message.
+
+
+        **Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: channel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id009
+                $ref: '#/components/schemas/MessageOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/channels/{channel_id}/read:
+    post:
+      operationId: markChannelRead
+      tags:
+      - chat
+      summary: Mark messages as read
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: channel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadMarker'
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/channels/{channel_id}/settings:
+    patch:
+      operationId: updateChannelSettings
+      tags:
+      - chat
+      summary: Mute or unmute
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: channel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelSettings'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/messages/{message_id}:
+    patch:
+      operationId: editMessage
+      tags:
+      - chat
+      summary: Edit my message
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageEdit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id009
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+    delete:
+      operationId: deleteMessage
+      tags:
+      - chat
+      summary: Delete my message
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/messages/{message_id}/report:
+    post:
+      operationId: reportMessage
+      tags:
+      - chat
+      summary: Report a message
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: message_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageReportCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id010
+                $ref: '#/components/schemas/ReportOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/blocks:
+    get:
+      operationId: listBlocks
+      tags:
+      - chat
+      summary: Members I have blocked
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: blockMember
+      tags:
+      - chat
+      summary: Block a member
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockCreate'
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/blocks/{member_id}:
+    delete:
+      operationId: unblockMember
+      tags:
+      - chat
+      summary: Unblock a member
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/reports:
+    post:
+      operationId: createReport
+      tags:
+      - chat
+      summary: Report a member or message
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: *id010
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      tags:
+      - notifications
+      summary: My notifications
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/notifications/{notification_id}/read:
+    patch:
+      operationId: markNotificationRead
+      tags:
+      - notifications
+      summary: Mark one as read
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      tags:
+      - notifications
+      summary: Mark all as read
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '204':
+          description: Done
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/announcements:
+    get:
+      operationId: listAnnouncements
+      tags:
+      - community
+      summary: Community announcements
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/directory:
+    get:
+      operationId: searchDirectory
+      tags:
+      - community
+      summary: Member directory (opt-in only)
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 60
+            minLength: 2
+            type: string
+          - type: 'null'
+          default: null
+          title: Q
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectoryPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/support/requests:
+    post:
+      operationId: createSupportRequest
+      tags:
+      - support
+      summary: Contact support
+      description: '**Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportRequestCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportRequestOut'
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+    get:
+      operationId: listMySupportRequests
+      tags:
+      - support
+      summary: My support requests
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportRequestList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/overview:
+    get:
+      operationId: adminOverview
+      tags:
+      - admin
+      summary: Platform overview
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOverview'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/members:
+    get:
+      operationId: adminListMembers
+      tags:
+      - admin
+      summary: Search members
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 254
+            minLength: 2
+            type: string
+          - type: 'null'
+          default: null
+          title: Q
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - pending_verification
+            - active
+            - suspended
+            - closed
+            type: string
+          - type: 'null'
+          default: null
+          title: Status
+      - name: role
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - member
+            - moderator
+            - administrator
+            - super_administrator
+            type: string
+          - type: 'null'
+          default: null
+          title: Role
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 25
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMemberPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/members/{member_id}:
+    get:
+      operationId: adminGetMember
+      tags:
+      - admin
+      summary: Member detail
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id011
+                $ref: '#/components/schemas/AdminMemberDetail'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/members/{member_id}/status:
+    post:
+      operationId: adminSetMemberStatus
+      tags:
+      - admin
+      summary: Suspend or reactivate a member
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberStatusChange'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id011
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/members/{member_id}/level:
+    post:
+      operationId: adminSetMemberLevel
+      tags:
+      - admin
+      summary: Change a member's level
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberLevelChange'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id011
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/members/{member_id}/role:
+    post:
+      operationId: adminSetMemberRole
+      tags:
+      - admin
+      summary: Change staff access
+      description: '**Access:** Super administrators only.'
+      x-rise20-access: super_admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRoleChange'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id011
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/groups:
+    get:
+      operationId: adminListGroups
+      tags:
+      - admin
+      summary: All boards
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminGroupList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: adminCreateGroup
+      tags:
+      - admin
+      summary: Create a board
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id012
+                $ref: '#/components/schemas/AdminGroupDetail'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/groups/{group_id}:
+    get:
+      operationId: adminGetGroup
+      tags:
+      - admin
+      summary: Board detail
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id012
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+    patch:
+      operationId: adminUpdateGroup
+      tags:
+      - admin
+      summary: Rename or archive a board
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id012
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/groups/{group_id}/reviewers:
+    post:
+      operationId: adminGrantReviewer
+      tags:
+      - admin
+      summary: Authorise a reviewer for a board
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewerGrant'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id012
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/groups/{group_id}/reviewers/{member_id}:
+    delete:
+      operationId: adminRevokeReviewer
+      tags:
+      - admin
+      summary: Remove a board reviewer
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id012
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/assignment-proposals:
+    get:
+      operationId: adminListProposals
+      tags:
+      - admin
+      summary: Seat change proposals
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - pending
+            - applied
+            - rejected
+            - cancelled
+            type: string
+          - type: 'null'
+          default: null
+          title: Status
+      - name: group_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Group Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 25
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: adminCreateProposal
+      tags:
+      - admin
+      summary: Propose a seat assignment or vacancy
+      description: 'Takes effect only when a different administrator approves it.
+
+
+        **Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id013
+                $ref: '#/components/schemas/ProposalOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/assignment-proposals/{proposal_id}/decision:
+    post:
+      operationId: adminDecideProposal
+      tags:
+      - admin
+      summary: Approve or reject a proposal
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalDecision'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id013
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/assignment-proposals/{proposal_id}/cancel:
+    post:
+      operationId: adminCancelProposal
+      tags:
+      - admin
+      summary: Withdraw my proposal
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id013
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/reorganisation-demo:
+    get:
+      operationId: adminReorganisationDemo
+      tags:
+      - admin
+      summary: Board reorganisation illustration (fictional data)
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReorganisationDemo'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/reports:
+    get:
+      operationId: adminListReports
+      tags:
+      - admin
+      summary: Moderation queue
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - open
+            - actioned
+            - dismissed
+            type: string
+          - type: 'null'
+          default: null
+          title: Status
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 25
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminReportPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/reports/{report_id}/resolve:
+    post:
+      operationId: adminResolveReport
+      tags:
+      - admin
+      summary: Close a report
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportResolution'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminReportRow'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/moderation-actions:
+    post:
+      operationId: adminCreateModerationAction
+      tags:
+      - admin
+      summary: Warn, restrict, hide or restore
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModerationActionCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationActionOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/announcements:
+    get:
+      operationId: adminListAnnouncements
+      tags:
+      - admin
+      summary: Announcements
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAnnouncementList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: adminCreateAnnouncement
+      tags:
+      - admin
+      summary: Publish an announcement
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAnnouncementRow'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/announcements/{announcement_id}/deliveries:
+    get:
+      operationId: adminAnnouncementDeliveries
+      tags:
+      - admin
+      summary: Email delivery status
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: announcement_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryCounts'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/invitations/summary:
+    get:
+      operationId: adminInvitationSummary
+      tags:
+      - admin
+      summary: Onboarding figures for abuse monitoring
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationMonitoring'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/invitations:
+    get:
+      operationId: adminListInvitations
+      tags:
+      - admin
+      summary: All invitation links
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminInvitationPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/invitations/{invitation_id}/revoke:
+    post:
+      operationId: adminRevokeInvitation
+      tags:
+      - admin
+      summary: Revoke any link
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminInvitationRow'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/audit-logs:
+    get:
+      operationId: adminListAuditLogs
+      tags:
+      - admin
+      summary: Search the audit log
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: action
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 60
+            type: string
+          - type: 'null'
+          default: null
+          title: Action
+      - name: actor_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Actor Id
+      - name: target_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 30
+            type: string
+          - type: 'null'
+          default: null
+          title: Target Type
+      - name: target_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 64
+            type: string
+          - type: 'null'
+          default: null
+          title: Target Id
+      - name: since
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          default: null
+          title: Since
+      - name: until
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          default: null
+          title: Until
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 50
+          maximum: 200
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/audit-logs/verify:
+    get:
+      operationId: adminVerifyAuditLog
+      tags:
+      - admin
+      summary: Check the audit log has not been altered
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerification'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/config:
+    get:
+      operationId: adminListConfig
+      tags:
+      - admin
+      summary: Labels and feature flags
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/config/{key}:
+    put:
+      operationId: adminUpdateConfig
+      tags:
+      - admin
+      summary: Change a setting
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigEntry'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/review-types:
+    get:
+      operationId: adminListReviewTypes
+      tags:
+      - admin
+      summary: Review types
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminReviewTypeList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: adminCreateReviewType
+      tags:
+      - admin
+      summary: Add a review type
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewTypeCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id014
+                $ref: '#/components/schemas/ReviewType'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/review-types/{code}:
+    patch:
+      operationId: adminUpdateReviewType
+      tags:
+      - admin
+      summary: Rename or retire a review type
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewTypeUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id014
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/support-requests:
+    get:
+      operationId: adminListSupportRequests
+      tags:
+      - admin
+      summary: Support requests
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSupportPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/support-requests/{request_id}:
+    patch:
+      operationId: adminUpdateSupportRequest
+      tags:
+      - admin
+      summary: Update a support request
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSupportRow'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/closure-requests:
+    get:
+      operationId: adminListClosureRequests
+      tags:
+      - admin
+      summary: Account closure requests
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminClosureList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/closure-requests/{closure_id}/decision:
+    post:
+      operationId: adminDecideClosure
+      tags:
+      - admin
+      summary: Complete or reject a closure
+      description: 'Completing revokes sessions, vacates the seat, deletes contact details and anonymises
+        the profile. Chat messages remain, shown as ''Former member''.
+
+
+        **Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: closure_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClosureDecision'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminClosureRow'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+components:
+  schemas:
+    AccountCounts:
+      properties:
+        registered:
+          title: Registered
+          type: integer
+        verified:
+          title: Verified
+          type: integer
+        active:
+          title: Active
+          type: integer
+        suspended:
+          title: Suspended
+          type: integer
+      required:
+      - registered
+      - verified
+      - active
+      - suspended
+      title: AccountCounts
+      type: object
+    ActivityItem:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        event_type:
+          examples:
+          - review.confirmed
+          - group.assigned
+          - level.updated
+          title: Event Type
+          type: string
+        params:
+          additionalProperties:
+            type: string
+          title: Params
+          type: object
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - id
+      - event_type
+      - params
+      - created_at
+      title: ActivityItem
+      type: object
+    ActivityPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ActivityItem'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: ActivityPage
+      type: object
+    AdminAnnouncementList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminAnnouncementRow'
+          title: Items
+          type: array
+      required:
+      - items
+      title: AdminAnnouncementList
+      type: object
+    AdminAnnouncementRow:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        title:
+          title: Title
+          type: string
+        send_email:
+          title: Send Email
+          type: boolean
+        created_by:
+          $ref: '#/components/schemas/MemberRef'
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        published_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Published At
+      required:
+      - id
+      - title
+      - send_email
+      - created_by
+      - created_at
+      - published_at
+      title: AdminAnnouncementRow
+      type: object
+    AdminClosureList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminClosureRow'
+          title: Items
+          type: array
+      required:
+      - items
+      title: AdminClosureList
+      type: object
+    AdminClosureRow:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        member:
+          $ref: '#/components/schemas/MemberRef'
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        status:
+          enum:
+          - pending
+          - completed
+          - rejected
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        processed_by:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        processed_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Processed At
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+      required:
+      - id
+      - member
+      - reason
+      - status
+      - created_at
+      - processed_by
+      - processed_at
+      - note
+      title: AdminClosureRow
+      type: object
+    AdminGroupDetail:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        name:
+          title: Name
+          type: string
+        level:
+          $ref: '#/components/schemas/LevelRef'
+        status:
+          enum:
+          - draft
+          - active
+          - archived
+          title: Status
+          type: string
+        seats_filled:
+          maximum: 15
+          minimum: 0
+          title: Seats Filled
+          type: integer
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        reviewers:
+          items:
+            $ref: '#/components/schemas/MemberRef'
+          title: Reviewers
+          type: array
+      required:
+      - id
+      - name
+      - level
+      - status
+      - seats_filled
+      - created_at
+      - reviewers
+      title: AdminGroupDetail
+      type: object
+    AdminGroupList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminGroupRow'
+          title: Items
+          type: array
+      required:
+      - items
+      title: AdminGroupList
+      type: object
+    AdminGroupRow:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        name:
+          title: Name
+          type: string
+        level:
+          $ref: '#/components/schemas/LevelRef'
+        status:
+          enum:
+          - draft
+          - active
+          - archived
+          title: Status
+          type: string
+        seats_filled:
+          maximum: 15
+          minimum: 0
+          title: Seats Filled
+          type: integer
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - id
+      - name
+      - level
+      - status
+      - seats_filled
+      - created_at
+      title: AdminGroupRow
+      type: object
+    AdminInvitationPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminInvitationRow'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: AdminInvitationPage
+      type: object
+    AdminInvitationRow:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        inviter:
+          $ref: '#/components/schemas/MemberRef'
+        status:
+          enum:
+          - active
+          - used
+          - expired
+          - revoked
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        expires_at:
+          format: date-time
+          title: Expires At
+          type: string
+      required:
+      - id
+      - inviter
+      - status
+      - created_at
+      - expires_at
+      title: AdminInvitationRow
+      type: object
+    AdminMemberDetail:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        username:
+          title: Username
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+        email:
+          title: Email
+          type: string
+        role:
+          enum:
+          - member
+          - moderator
+          - administrator
+          - super_administrator
+          title: Role
+          type: string
+        account_status:
+          enum:
+          - pending_verification
+          - active
+          - suspended
+          - closed
+          title: Account Status
+          type: string
+        email_verified:
+          title: Email Verified
+          type: boolean
+        level:
+          anyOf:
+          - $ref: '#/components/schemas/LevelRef'
+          - type: 'null'
+        group:
+          anyOf:
+          - $ref: '#/components/schemas/GroupRef'
+          - type: 'null'
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        country:
+          title: Country
+          type: string
+        seat_index:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Seat Index
+        open_reports_about:
+          title: Open Reports About
+          type: integer
+        recent_status_events:
+          items:
+            $ref: '#/components/schemas/StatusEventOut'
+          title: Recent Status Events
+          type: array
+      required:
+      - id
+      - username
+      - display_name
+      - initials
+      - email
+      - role
+      - account_status
+      - email_verified
+      - level
+      - group
+      - created_at
+      - country
+      - seat_index
+      - open_reports_about
+      - recent_status_events
+      title: AdminMemberDetail
+      type: object
+    AdminMemberPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminMemberRow'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: AdminMemberPage
+      type: object
+    AdminMemberRow:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        username:
+          title: Username
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+        email:
+          title: Email
+          type: string
+        role:
+          enum:
+          - member
+          - moderator
+          - administrator
+          - super_administrator
+          title: Role
+          type: string
+        account_status:
+          enum:
+          - pending_verification
+          - active
+          - suspended
+          - closed
+          title: Account Status
+          type: string
+        email_verified:
+          title: Email Verified
+          type: boolean
+        level:
+          anyOf:
+          - $ref: '#/components/schemas/LevelRef'
+          - type: 'null'
+        group:
+          anyOf:
+          - $ref: '#/components/schemas/GroupRef'
+          - type: 'null'
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - id
+      - username
+      - display_name
+      - initials
+      - email
+      - role
+      - account_status
+      - email_verified
+      - level
+      - group
+      - created_at
+      title: AdminMemberRow
+      type: object
+    AdminOverview:
+      properties:
+        accounts:
+          $ref: '#/components/schemas/AccountCounts'
+        groups:
+          $ref: '#/components/schemas/GroupCounts'
+        open_reports:
+          title: Open Reports
+          type: integer
+        pending_reviews:
+          title: Pending Reviews
+          type: integer
+        pending_proposals:
+          title: Pending Proposals
+          type: integer
+        pending_closures:
+          title: Pending Closures
+          type: integer
+        open_support_requests:
+          title: Open Support Requests
+          type: integer
+        email:
+          $ref: '#/components/schemas/EmailCounts'
+        audit_chain_intact:
+          title: Audit Chain Intact
+          type: boolean
+        database_ok:
+          title: Database Ok
+          type: boolean
+      required:
+      - accounts
+      - groups
+      - open_reports
+      - pending_reviews
+      - pending_proposals
+      - pending_closures
+      - open_support_requests
+      - email
+      - audit_chain_intact
+      - database_ok
+      title: AdminOverview
+      type: object
+    AdminReportPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminReportRow'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: AdminReportPage
+      type: object
+    AdminReportRow:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        reporter:
+          $ref: '#/components/schemas/MemberRef'
+        target_type:
+          enum:
+          - message
+          - user
+          title: Target Type
+          type: string
+        target_member:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        target_message_excerpt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Target Message Excerpt
+        category:
+          enum:
+          - spam
+          - harassment
+          - inappropriate
+          - privacy
+          - other
+          title: Category
+          type: string
+        details:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Details
+        status:
+          enum:
+          - open
+          - actioned
+          - dismissed
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        handled_by:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        handled_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Handled At
+        outcome_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Outcome Note
+      required:
+      - id
+      - reporter
+      - target_type
+      - target_member
+      - target_message_excerpt
+      - category
+      - details
+      - status
+      - created_at
+      - handled_by
+      - handled_at
+      - outcome_note
+      title: AdminReportRow
+      type: object
+    AdminReviewTypeList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ReviewType'
+          title: Items
+          type: array
+      required:
+      - items
+      title: AdminReviewTypeList
+      type: object
+    AdminSupportPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminSupportRow'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: AdminSupportPage
+      type: object
+    AdminSupportRow:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        member:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        contact_email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contact Email
+        category:
+          enum:
+          - account
+          - technical
+          - privacy
+          - other
+          title: Category
+          type: string
+        subject:
+          title: Subject
+          type: string
+        body:
+          title: Body
+          type: string
+        status:
+          enum:
+          - open
+          - in_progress
+          - resolved
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        handled_by:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        resolution_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resolution Note
+      required:
+      - id
+      - member
+      - contact_email
+      - category
+      - subject
+      - body
+      - status
+      - created_at
+      - handled_by
+      - resolution_note
+      title: AdminSupportRow
+      type: object
+    AnnouncementCreate:
+      additionalProperties: false
+      properties:
+        title:
+          maxLength: 120
+          minLength: 3
+          title: Title
+          type: string
+        body:
+          maxLength: 5000
+          minLength: 3
+          title: Body
+          type: string
+        send_email:
+          default: false
+          title: Send Email
+          type: boolean
+        publish:
+          default: true
+          title: Publish
+          type: boolean
+      required:
+      - title
+      - body
+      title: AnnouncementCreate
+      type: object
+    AnnouncementOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        title:
+          title: Title
+          type: string
+        body:
+          title: Body
+          type: string
+        published_at:
+          format: date-time
+          title: Published At
+          type: string
+      required:
+      - id
+      - title
+      - body
+      - published_at
+      title: AnnouncementOut
+      type: object
+    AnnouncementPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AnnouncementOut'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: AnnouncementPage
+      type: object
+    AuditEntry:
+      properties:
+        seq:
+          title: Seq
+          type: integer
+        actor:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        approver:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        action:
+          title: Action
+          type: string
+        target_type:
+          title: Target Type
+          type: string
+        target_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Target Id
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        metadata:
+          additionalProperties: true
+          title: Metadata
+          type: object
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - seq
+      - actor
+      - approver
+      - action
+      - target_type
+      - target_id
+      - reason
+      - metadata
+      - created_at
+      title: AuditEntry
+      type: object
+    AuditPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: AuditPage
+      type: object
+    AuditVerification:
+      properties:
+        intact:
+          title: Intact
+          type: boolean
+        first_broken_seq:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: First Broken Seq
+        rows_checked:
+          title: Rows Checked
+          type: integer
+        checked_at:
+          format: date-time
+          title: Checked At
+          type: string
+      required:
+      - intact
+      - first_broken_seq
+      - rows_checked
+      - checked_at
+      title: AuditVerification
+      type: object
+    BlockCreate:
+      additionalProperties: false
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+      required:
+      - member_id
+      title: BlockCreate
+      type: object
+    BlockList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MemberRef'
+          title: Items
+          type: array
+      required:
+      - items
+      title: BlockList
+      type: object
+    BoardView:
+      properties:
+        group:
+          $ref: '#/components/schemas/GroupRef'
+        seats:
+          items:
+            $ref: '#/components/schemas/SeatView'
+          maxItems: 15
+          minItems: 15
+          title: Seats
+          type: array
+        my_seat_index:
+          anyOf:
+          - maximum: 15
+            minimum: 1
+            type: integer
+          - type: 'null'
+          title: My Seat Index
+      required:
+      - group
+      - seats
+      - my_seat_index
+      title: BoardView
+      type: object
+    Branch:
+      enum:
+      - centre
+      - left
+      - right
+      type: string
+    ChangePasswordRequest:
+      additionalProperties: false
+      properties:
+        current_password:
+          maxLength: 128
+          minLength: 1
+          title: Current Password
+          type: string
+        new_password:
+          maxLength: 128
+          minLength: 12
+          title: New Password
+          type: string
+      required:
+      - current_password
+      - new_password
+      title: ChangePasswordRequest
+      type: object
+    ChannelList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ChannelOut'
+          title: Items
+          type: array
+      required:
+      - items
+      title: ChannelList
+      type: object
+    ChannelOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        group_id:
+          format: uuid
+          title: Group Id
+          type: string
+        name:
+          examples:
+          - GENESIS Board Chat
+          title: Name
+          type: string
+        unread:
+          minimum: 0
+          title: Unread
+          type: integer
+        muted:
+          title: Muted
+          type: boolean
+        last_seq:
+          minimum: 0
+          title: Last Seq
+          type: integer
+      required:
+      - id
+      - group_id
+      - name
+      - unread
+      - muted
+      - last_seq
+      title: ChannelOut
+      type: object
+    ChannelSettings:
+      additionalProperties: false
+      properties:
+        muted:
+          title: Muted
+          type: boolean
+      required:
+      - muted
+      title: ChannelSettings
+      type: object
+    ClosureDecision:
+      additionalProperties: false
+      properties:
+        decision:
+          enum:
+          - complete
+          - reject
+          title: Decision
+          type: string
+        note:
+          maxLength: 500
+          minLength: 3
+          title: Note
+          type: string
+      required:
+      - decision
+      - note
+      title: ClosureDecision
+      type: object
+    ClosureRequestCreate:
+      additionalProperties: false
+      properties:
+        reason:
+          anyOf:
+          - maxLength: 1000
+            type: string
+          - type: 'null'
+          default: null
+          title: Reason
+      title: ClosureRequestCreate
+      type: object
+    ClosureRequestOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        status:
+          enum:
+          - pending
+          - completed
+          - rejected
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - id
+      - status
+      - created_at
+      title: ClosureRequestOut
+      type: object
+    ConfigEntry:
+      properties:
+        key:
+          title: Key
+          type: string
+        value:
+          title: Value
+        updated_at:
+          format: date-time
+          title: Updated At
+          type: string
+        updated_by:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+      required:
+      - key
+      - value
+      - updated_at
+      - updated_by
+      title: ConfigEntry
+      type: object
+    ConfigList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ConfigEntry'
+          title: Items
+          type: array
+      required:
+      - items
+      title: ConfigList
+      type: object
+    ConfigUpdate:
+      additionalProperties: false
+      properties:
+        value:
+          title: Value
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - value
+      - reason
+      title: ConfigUpdate
+      type: object
+    ConsentHistory:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ConsentHistoryItem'
+          title: Items
+          type: array
+      required:
+      - items
+      title: ConsentHistory
+      type: object
+    ConsentHistoryItem:
+      properties:
+        field:
+          enum:
+          - phone
+          - whatsapp
+          - email
+          - country
+          - directory
+          title: Field
+          type: string
+        old_value:
+          title: Old Value
+          type: string
+        new_value:
+          title: New Value
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - field
+      - old_value
+      - new_value
+      - created_at
+      title: ConsentHistoryItem
+      type: object
+    DashboardSummary:
+      properties:
+        display_name:
+          title: Display Name
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+        account_status:
+          enum:
+          - pending_verification
+          - active
+          - suspended
+          - closed
+          title: Account Status
+          type: string
+        email_verified:
+          title: Email Verified
+          type: boolean
+        level:
+          anyOf:
+          - $ref: '#/components/schemas/LevelRef'
+          - type: 'null'
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/Role'
+          - type: 'null'
+        group:
+          anyOf:
+          - $ref: '#/components/schemas/GroupRef'
+          - type: 'null'
+        seat_status:
+          anyOf:
+          - enum:
+            - open
+            - pending
+            - confirmed
+            - declined
+            type: string
+          - type: 'null'
+          title: Seat Status
+        unread_notifications:
+          minimum: 0
+          title: Unread Notifications
+          type: integer
+        unread_chat:
+          minimum: 0
+          title: Unread Chat
+          type: integer
+        journey:
+          $ref: '#/components/schemas/Journey'
+      required:
+      - display_name
+      - initials
+      - account_status
+      - email_verified
+      - level
+      - role
+      - group
+      - seat_status
+      - unread_notifications
+      - unread_chat
+      - journey
+      title: DashboardSummary
+      type: object
+    DeliveryCounts:
+      description: Email delivery status for one announcement (PRD §16 Notifications).
+      properties:
+        announcement_id:
+          format: uuid
+          title: Announcement Id
+          type: string
+        counts:
+          additionalProperties:
+            type: integer
+          propertyNames:
+            enum:
+            - queued
+            - sent
+            - failed
+          title: Counts
+          type: object
+      required:
+      - announcement_id
+      - counts
+      title: DeliveryCounts
+      type: object
+    DemoSeat:
+      properties:
+        index:
+          maximum: 15
+          minimum: 1
+          title: Index
+          type: integer
+        role:
+          $ref: '#/components/schemas/Role'
+        branch:
+          $ref: '#/components/schemas/Branch'
+        label:
+          examples:
+          - Demo member 4
+          title: Label
+          type: string
+      required:
+      - index
+      - role
+      - branch
+      - label
+      title: DemoSeat
+      type: object
+    DirectoryEntry:
+      description: Only members who opted in to the directory appear (PRD §5).
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+        level:
+          anyOf:
+          - $ref: '#/components/schemas/LevelRef'
+          - type: 'null'
+        country:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Country
+      required:
+      - member_id
+      - display_name
+      - initials
+      - level
+      - country
+      title: DirectoryEntry
+      type: object
+    DirectoryPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DirectoryEntry'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: DirectoryPage
+      type: object
+    EmailCounts:
+      properties:
+        queued:
+          title: Queued
+          type: integer
+        failed_last_24h:
+          title: Failed Last 24H
+          type: integer
+      required:
+      - queued
+      - failed_last_24h
+      title: EmailCounts
+      type: object
+    EmailOnlyRequest:
+      additionalProperties: false
+      properties:
+        email:
+          maxLength: 254
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+          type: string
+      required:
+      - email
+      title: EmailOnlyRequest
+      type: object
+    ErrorBody:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+      required:
+      - error
+      title: ErrorBody
+      type: object
+    ErrorDetail:
+      properties:
+        code:
+          examples:
+          - not_found
+          - validation_failed
+          - rate_limited
+          - forbidden
+          title: Code
+          type: string
+        message:
+          title: Message
+          type: string
+        fields:
+          items:
+            $ref: '#/components/schemas/FieldError'
+          title: Fields
+          type: array
+      required:
+      - code
+      - message
+      title: ErrorDetail
+      type: object
+    FieldError:
+      properties:
+        field:
+          title: Field
+          type: string
+        message:
+          title: Message
+          type: string
+      required:
+      - field
+      - message
+      title: FieldError
+      type: object
+    GroupCounts:
+      properties:
+        active_groups:
+          title: Active Groups
+          type: integer
+        seats_filled:
+          title: Seats Filled
+          type: integer
+        seats_total:
+          title: Seats Total
+          type: integer
+      required:
+      - active_groups
+      - seats_filled
+      - seats_total
+      title: GroupCounts
+      type: object
+    GroupCreate:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 80
+          minLength: 3
+          title: Name
+          type: string
+        level_code:
+          maxLength: 20
+          title: Level Code
+          type: string
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - name
+      - level_code
+      - reason
+      title: GroupCreate
+      type: object
+    GroupMember:
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        seat_index:
+          maximum: 15
+          minimum: 1
+          title: Seat Index
+          type: integer
+      required:
+      - member_id
+      - display_name
+      - initials
+      - role
+      - seat_index
+      title: GroupMember
+      type: object
+    GroupMemberList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/GroupMember'
+          title: Items
+          type: array
+      required:
+      - items
+      title: GroupMemberList
+      type: object
+    GroupRef:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        name:
+          title: Name
+          type: string
+        level:
+          $ref: '#/components/schemas/LevelRef'
+      required:
+      - id
+      - name
+      - level
+      title: GroupRef
+      type: object
+    GroupUpdate:
+      additionalProperties: false
+      properties:
+        name:
+          anyOf:
+          - maxLength: 80
+            minLength: 3
+            type: string
+          - type: 'null'
+          default: null
+          title: Name
+        status:
+          anyOf:
+          - enum:
+            - draft
+            - active
+            - archived
+            type: string
+          - type: 'null'
+          default: null
+          title: Status
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - reason
+      title: GroupUpdate
+      type: object
+    Health:
+      properties:
+        status:
+          const: ok
+          title: Status
+          type: string
+      required:
+      - status
+      title: Health
+      type: object
+    InvitationCheck:
+      description: Checking a link never uses it up.
+      properties:
+        valid:
+          title: Valid
+          type: boolean
+        expires_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Expires At
+      required:
+      - valid
+      - expires_at
+      title: InvitationCheck
+      type: object
+    InvitationCreated:
+      description: The link is shown once, at creation; only its hash is stored.
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        url:
+          examples:
+          - https://rise20.example/join/3q2-…
+          title: Url
+          type: string
+        expires_at:
+          format: date-time
+          title: Expires At
+          type: string
+      required:
+      - id
+      - url
+      - expires_at
+      title: InvitationCreated
+      type: object
+    InvitationMonitoring:
+      description: Aggregate onboarding figures for abuse detection (PRD §16). No per-member rankings.
+      properties:
+        created_last_7_days:
+          title: Created Last 7 Days
+          type: integer
+        used_last_7_days:
+          title: Used Last 7 Days
+          type: integer
+        expired_last_7_days:
+          title: Expired Last 7 Days
+          type: integer
+        revoked_last_7_days:
+          title: Revoked Last 7 Days
+          type: integer
+        rate_limited_last_7_days:
+          title: Rate Limited Last 7 Days
+          type: integer
+      required:
+      - created_last_7_days
+      - used_last_7_days
+      - expired_last_7_days
+      - revoked_last_7_days
+      - rate_limited_last_7_days
+      title: InvitationMonitoring
+      type: object
+    InvitationOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        status:
+          $ref: '#/components/schemas/InvitationStatus'
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        expires_at:
+          format: date-time
+          title: Expires At
+          type: string
+        used_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Used At
+        revoked_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Revoked At
+      required:
+      - id
+      - status
+      - created_at
+      - expires_at
+      - used_at
+      - revoked_at
+      title: InvitationOut
+      type: object
+    InvitationPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/InvitationOut'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: InvitationPage
+      type: object
+    InvitationStatus:
+      enum:
+      - active
+      - used
+      - expired
+      - revoked
+      type: string
+    Journey:
+      description: All five levels in order, with the member's current one marked (PRD §9).
+      properties:
+        levels:
+          items:
+            $ref: '#/components/schemas/JourneyLevel'
+          maxItems: 5
+          minItems: 5
+          title: Levels
+          type: array
+        history:
+          items:
+            $ref: '#/components/schemas/LevelChange'
+          title: History
+          type: array
+      required:
+      - levels
+      - history
+      title: Journey
+      type: object
+    JourneyLevel:
+      properties:
+        code:
+          title: Code
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        state:
+          $ref: '#/components/schemas/JourneyState'
+      required:
+      - code
+      - display_name
+      - state
+      title: JourneyLevel
+      type: object
+    JourneyState:
+      enum:
+      - completed
+      - current
+      - upcoming
+      type: string
+    Labels:
+      description: Configurable display labels (PRD §16 Configuration).
+      properties:
+        roles:
+          additionalProperties:
+            type: string
+          title: Roles
+          type: object
+        levels:
+          additionalProperties:
+            type: string
+          title: Levels
+          type: object
+        seat_statuses:
+          additionalProperties:
+            type: string
+          title: Seat Statuses
+          type: object
+      required:
+      - roles
+      - levels
+      - seat_statuses
+      title: Labels
+      type: object
+    LevelChange:
+      properties:
+        level:
+          $ref: '#/components/schemas/LevelRef'
+        changed_at:
+          format: date-time
+          title: Changed At
+          type: string
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+      required:
+      - level
+      - changed_at
+      - reason
+      title: LevelChange
+      type: object
+    LevelRef:
+      properties:
+        code:
+          examples:
+          - GENESIS
+          title: Code
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+      required:
+      - code
+      - display_name
+      title: LevelRef
+      type: object
+    LoginRequest:
+      additionalProperties: false
+      properties:
+        identifier:
+          description: Email or username.
+          maxLength: 254
+          minLength: 3
+          title: Identifier
+          type: string
+        password:
+          maxLength: 128
+          minLength: 1
+          title: Password
+          type: string
+      required:
+      - identifier
+      - password
+      title: LoginRequest
+      type: object
+    Me:
+      description: Everything about the signed-in member, for the member themselves only.
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        username:
+          title: Username
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+        email:
+          title: Email
+          type: string
+        email_verified:
+          title: Email Verified
+          type: boolean
+        country:
+          title: Country
+          type: string
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+        whatsapp:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Whatsapp
+        role:
+          enum:
+          - member
+          - moderator
+          - administrator
+          - super_administrator
+          title: Role
+          type: string
+        account_status:
+          enum:
+          - pending_verification
+          - active
+          - suspended
+          - closed
+          title: Account Status
+          type: string
+        level:
+          anyOf:
+          - $ref: '#/components/schemas/LevelRef'
+          - type: 'null'
+        locale:
+          enum:
+          - en
+          - fr
+          title: Locale
+          type: string
+      required:
+      - id
+      - username
+      - display_name
+      - initials
+      - email
+      - email_verified
+      - country
+      - phone
+      - whatsapp
+      - role
+      - account_status
+      - level
+      - locale
+      title: Me
+      type: object
+    MemberCard:
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        username:
+          title: Username
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/Role'
+          - type: 'null'
+        level:
+          anyOf:
+          - $ref: '#/components/schemas/LevelRef'
+          - type: 'null'
+        group:
+          anyOf:
+          - $ref: '#/components/schemas/GroupRef'
+          - type: 'null'
+        seat_status:
+          anyOf:
+          - enum:
+            - open
+            - pending
+            - confirmed
+            - declined
+            type: string
+          - type: 'null'
+          title: Seat Status
+        country:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Present only if the member's setting allows it.
+          title: Country
+        contact:
+          $ref: '#/components/schemas/MemberContact'
+      required:
+      - member_id
+      - display_name
+      - username
+      - initials
+      - role
+      - level
+      - group
+      - seat_status
+      - country
+      - contact
+      title: MemberCard
+      type: object
+    MemberContact:
+      description: Each field is present only if the member shared it with the viewer (PRD §7.2).
+      properties:
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Phone
+        whatsapp_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          examples:
+          - https://wa.me/237670000000
+          title: Whatsapp Url
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Email
+      title: MemberContact
+      type: object
+    MemberLevelChange:
+      additionalProperties: false
+      properties:
+        level_code:
+          maxLength: 20
+          title: Level Code
+          type: string
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - level_code
+      - reason
+      title: MemberLevelChange
+      type: object
+    MemberRef:
+      description: 'The minimum needed to show another member: no contact details.'
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        initials:
+          maxLength: 8
+          minLength: 1
+          title: Initials
+          type: string
+      required:
+      - member_id
+      - display_name
+      - initials
+      title: MemberRef
+      type: object
+    MemberRoleChange:
+      additionalProperties: false
+      properties:
+        role:
+          enum:
+          - member
+          - moderator
+          - administrator
+          - super_administrator
+          title: Role
+          type: string
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - role
+      - reason
+      title: MemberRoleChange
+      type: object
+    MemberStatusChange:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - active
+          - suspended
+          title: Status
+          type: string
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - status
+      - reason
+      title: MemberStatusChange
+      type: object
+    Message:
+      description: A plain acknowledgement. Used where the answer must not reveal whether an account exists.
+      properties:
+        message:
+          title: Message
+          type: string
+      required:
+      - message
+      title: Message
+      type: object
+    MessageCreate:
+      additionalProperties: false
+      properties:
+        client_message_id:
+          description: Generated by the client; makes retries safe.
+          format: uuid
+          title: Client Message Id
+          type: string
+        body:
+          maxLength: 2000
+          minLength: 1
+          title: Body
+          type: string
+      required:
+      - client_message_id
+      - body
+      title: MessageCreate
+      type: object
+    MessageEdit:
+      additionalProperties: false
+      properties:
+        body:
+          maxLength: 2000
+          minLength: 1
+          title: Body
+          type: string
+      required:
+      - body
+      title: MessageEdit
+      type: object
+    MessageOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        seq:
+          description: Order within the channel; use it for paging and catch-up.
+          minimum: 1
+          title: Seq
+          type: integer
+        client_message_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          description: Echoed back to the sender only, so a retried send can be matched.
+          title: Client Message Id
+        sender:
+          $ref: '#/components/schemas/MemberRef'
+        body:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Null when the message was deleted or hidden.
+          title: Body
+        state:
+          examples:
+          - visible
+          - deleted
+          - hidden
+          title: State
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        edited_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Edited At
+      required:
+      - id
+      - seq
+      - client_message_id
+      - sender
+      - body
+      - state
+      - created_at
+      - edited_at
+      title: MessageOut
+      type: object
+    MessagePage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MessageOut'
+          title: Items
+          type: array
+        has_more:
+          title: Has More
+          type: boolean
+      required:
+      - items
+      - has_more
+      title: MessagePage
+      type: object
+    MessageReportCreate:
+      additionalProperties: false
+      properties:
+        category:
+          enum:
+          - spam
+          - harassment
+          - inappropriate
+          - privacy
+          - other
+          title: Category
+          type: string
+        details:
+          anyOf:
+          - maxLength: 1000
+            type: string
+          - type: 'null'
+          default: null
+          title: Details
+      required:
+      - category
+      title: MessageReportCreate
+      type: object
+    ModerationActionCreate:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+          - warn
+          - restrict_chat
+          - suspend
+          - reactivate
+          - hide_message
+          - restore_message
+          title: Action
+          type: string
+        target_member_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Target Member Id
+        target_message_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Target Message Id
+        report_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Report Id
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+        expires_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          default: null
+          description: For temporary restrictions.
+          title: Expires At
+      required:
+      - action
+      - reason
+      title: ModerationActionCreate
+      type: object
+    ModerationActionOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        action:
+          enum:
+          - warn
+          - restrict_chat
+          - suspend
+          - reactivate
+          - hide_message
+          - restore_message
+          title: Action
+          type: string
+        target_member:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        target_message_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          title: Target Message Id
+        reason:
+          title: Reason
+          type: string
+        moderator:
+          $ref: '#/components/schemas/MemberRef'
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        expires_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Expires At
+      required:
+      - id
+      - action
+      - target_member
+      - target_message_id
+      - reason
+      - moderator
+      - created_at
+      - expires_at
+      title: ModerationActionOut
+      type: object
+    NotificationOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        event_type:
+          examples:
+          - review.confirmed
+          - chat.message
+          - security.new_sign_in
+          title: Event Type
+          type: string
+        title:
+          title: Title
+          type: string
+        body:
+          title: Body
+          type: string
+        params:
+          additionalProperties:
+            type: string
+          title: Params
+          type: object
+        read:
+          title: Read
+          type: boolean
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - id
+      - event_type
+      - title
+      - body
+      - params
+      - read
+      - created_at
+      title: NotificationOut
+      type: object
+    NotificationPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/NotificationOut'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+        unread_count:
+          minimum: 0
+          title: Unread Count
+          type: integer
+      required:
+      - items
+      - next_cursor
+      - unread_count
+      title: NotificationPage
+      type: object
+    NotificationPreference:
+      properties:
+        event_type:
+          title: Event Type
+          type: string
+        email_enabled:
+          title: Email Enabled
+          type: boolean
+        can_disable:
+          description: False for security notices, which always send.
+          title: Can Disable
+          type: boolean
+      required:
+      - event_type
+      - email_enabled
+      - can_disable
+      title: NotificationPreference
+      type: object
+    NotificationPreferenceChange:
+      additionalProperties: false
+      properties:
+        event_type:
+          maxLength: 40
+          title: Event Type
+          type: string
+        email_enabled:
+          title: Email Enabled
+          type: boolean
+      required:
+      - event_type
+      - email_enabled
+      title: NotificationPreferenceChange
+      type: object
+    NotificationPreferences:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/NotificationPreference'
+          title: Items
+          type: array
+      required:
+      - items
+      title: NotificationPreferences
+      type: object
+    PositionList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SeatView'
+          title: Items
+          type: array
+      required:
+      - items
+      title: PositionList
+      type: object
+    PrivacySettings:
+      description: 'Who can see each field: `private` (only me), `group` (my board), `members` (all members).'
+      properties:
+        phone:
+          enum:
+          - private
+          - group
+          - members
+          title: Phone
+          type: string
+        whatsapp:
+          enum:
+          - private
+          - group
+          - members
+          title: Whatsapp
+          type: string
+        email:
+          enum:
+          - private
+          - group
+          - members
+          title: Email
+          type: string
+        country:
+          enum:
+          - private
+          - group
+          - members
+          title: Country
+          type: string
+        directory_listed:
+          title: Directory Listed
+          type: boolean
+      required:
+      - phone
+      - whatsapp
+      - email
+      - country
+      - directory_listed
+      title: PrivacySettings
+      type: object
+    ProposalCreate:
+      additionalProperties: false
+      properties:
+        group_id:
+          format: uuid
+          title: Group Id
+          type: string
+        seat_index:
+          maximum: 15
+          minimum: 1
+          title: Seat Index
+          type: integer
+        action:
+          enum:
+          - assign
+          - vacate
+          title: Action
+          type: string
+        member_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          description: Required for `assign`.
+          title: Member Id
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - group_id
+      - seat_index
+      - action
+      - reason
+      title: ProposalCreate
+      type: object
+    ProposalDecision:
+      additionalProperties: false
+      properties:
+        decision:
+          enum:
+          - approve
+          - reject
+          title: Decision
+          type: string
+        note:
+          anyOf:
+          - maxLength: 500
+            type: string
+          - type: 'null'
+          default: null
+          title: Note
+      required:
+      - decision
+      title: ProposalDecision
+      type: object
+    ProposalOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        group:
+          $ref: '#/components/schemas/GroupRef'
+        seat_index:
+          maximum: 15
+          minimum: 1
+          title: Seat Index
+          type: integer
+        action:
+          enum:
+          - assign
+          - vacate
+          title: Action
+          type: string
+        member:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        reason:
+          title: Reason
+          type: string
+        status:
+          enum:
+          - pending
+          - applied
+          - rejected
+          - cancelled
+          title: Status
+          type: string
+        proposed_by:
+          $ref: '#/components/schemas/MemberRef'
+        proposed_at:
+          format: date-time
+          title: Proposed At
+          type: string
+        reviewed_by:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        reviewed_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Reviewed At
+        review_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Review Note
+      required:
+      - id
+      - group
+      - seat_index
+      - action
+      - member
+      - reason
+      - status
+      - proposed_by
+      - proposed_at
+      - reviewed_by
+      - reviewed_at
+      - review_note
+      title: ProposalOut
+      type: object
+    ProposalPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ProposalOut'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: ProposalPage
+      type: object
+    ReadMarker:
+      additionalProperties: false
+      properties:
+        last_read_seq:
+          minimum: 0
+          title: Last Read Seq
+          type: integer
+      required:
+      - last_read_seq
+      title: ReadMarker
+      type: object
+    RegisterRequest:
+      additionalProperties: false
+      properties:
+        display_name:
+          maxLength: 60
+          minLength: 1
+          title: Display Name
+          type: string
+        username:
+          pattern: ^[A-Za-z0-9_]{3,30}$
+          title: Username
+          type: string
+        email:
+          maxLength: 254
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+          type: string
+        phone:
+          anyOf:
+          - maxLength: 24
+            minLength: 4
+            type: string
+          - type: 'null'
+          default: null
+          title: Phone
+        country:
+          pattern: ^[A-Z]{2}$
+          title: Country
+          type: string
+        password:
+          maxLength: 128
+          minLength: 12
+          title: Password
+          type: string
+        invitation_token:
+          anyOf:
+          - maxLength: 200
+            minLength: 20
+            type: string
+          - type: 'null'
+          default: null
+          description: Optional. Used up when this form is submitted.
+          title: Invitation Token
+      required:
+      - display_name
+      - username
+      - email
+      - country
+      - password
+      title: RegisterRequest
+      type: object
+    ReorganisationDemo:
+      description: PRD §10 illustration on fictional data only. Nothing is saved.
+      properties:
+        original:
+          items:
+            $ref: '#/components/schemas/DemoSeat'
+          maxItems: 15
+          minItems: 15
+          title: Original
+          type: array
+        left_board:
+          items:
+            $ref: '#/components/schemas/DemoSeat'
+          maxItems: 15
+          minItems: 7
+          title: Left Board
+          type: array
+        right_board:
+          items:
+            $ref: '#/components/schemas/DemoSeat'
+          maxItems: 15
+          minItems: 7
+          title: Right Board
+          type: array
+        note:
+          title: Note
+          type: string
+      required:
+      - original
+      - left_board
+      - right_board
+      - note
+      title: ReorganisationDemo
+      type: object
+    ReportCreate:
+      additionalProperties: false
+      properties:
+        target_type:
+          enum:
+          - message
+          - user
+          title: Target Type
+          type: string
+        target_id:
+          format: uuid
+          title: Target Id
+          type: string
+        category:
+          enum:
+          - spam
+          - harassment
+          - inappropriate
+          - privacy
+          - other
+          title: Category
+          type: string
+        details:
+          anyOf:
+          - maxLength: 1000
+            type: string
+          - type: 'null'
+          default: null
+          title: Details
+      required:
+      - target_type
+      - target_id
+      - category
+      title: ReportCreate
+      type: object
+    ReportOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        status:
+          enum:
+          - open
+          - actioned
+          - dismissed
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - id
+      - status
+      - created_at
+      title: ReportOut
+      type: object
+    ReportResolution:
+      additionalProperties: false
+      properties:
+        outcome:
+          enum:
+          - actioned
+          - dismissed
+          title: Outcome
+          type: string
+        note:
+          maxLength: 500
+          minLength: 3
+          title: Note
+          type: string
+      required:
+      - outcome
+      - note
+      title: ReportResolution
+      type: object
+    ResetPasswordRequest:
+      additionalProperties: false
+      properties:
+        token:
+          maxLength: 200
+          minLength: 20
+          title: Token
+          type: string
+        new_password:
+          maxLength: 128
+          minLength: 12
+          title: New Password
+          type: string
+      required:
+      - token
+      - new_password
+      title: ResetPasswordRequest
+      type: object
+    ReviewType:
+      properties:
+        code:
+          title: Code
+          type: string
+        name:
+          title: Name
+          type: string
+        description:
+          title: Description
+          type: string
+        active:
+          title: Active
+          type: boolean
+      required:
+      - code
+      - name
+      - description
+      - active
+      title: ReviewType
+      type: object
+    ReviewTypeCreate:
+      additionalProperties: false
+      properties:
+        code:
+          pattern: ^[a-z][a-z0-9_]{2,39}$
+          title: Code
+          type: string
+        name:
+          maxLength: 60
+          minLength: 3
+          title: Name
+          type: string
+        description:
+          maxLength: 300
+          minLength: 3
+          title: Description
+          type: string
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - code
+      - name
+      - description
+      - reason
+      title: ReviewTypeCreate
+      type: object
+    ReviewTypeList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ReviewType'
+          title: Items
+          type: array
+      required:
+      - items
+      title: ReviewTypeList
+      type: object
+    ReviewTypeUpdate:
+      additionalProperties: false
+      properties:
+        name:
+          anyOf:
+          - maxLength: 60
+            minLength: 3
+            type: string
+          - type: 'null'
+          default: null
+          title: Name
+        description:
+          anyOf:
+          - maxLength: 300
+            minLength: 3
+            type: string
+          - type: 'null'
+          default: null
+          title: Description
+        active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Active
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - reason
+      title: ReviewTypeUpdate
+      type: object
+    ReviewerGrant:
+      additionalProperties: false
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - member_id
+      - reason
+      title: ReviewerGrant
+      type: object
+    RevokeRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - reason
+      title: RevokeRequest
+      type: object
+    Role:
+      enum:
+      - legend
+      - guide
+      - builder
+      - spark
+      type: string
+    SeatReview:
+      properties:
+        type_name:
+          examples:
+          - Profile reviewed
+          title: Type Name
+          type: string
+        status:
+          enum:
+          - pending
+          - confirmed
+          - declined
+          title: Status
+          type: string
+      required:
+      - type_name
+      - status
+      title: SeatReview
+      type: object
+    SeatView:
+      properties:
+        index:
+          maximum: 15
+          minimum: 1
+          title: Index
+          type: integer
+        role:
+          $ref: '#/components/schemas/Role'
+        branch:
+          $ref: '#/components/schemas/Branch'
+        tier:
+          maximum: 3
+          minimum: 0
+          title: Tier
+          type: integer
+        position:
+          description: Position within this branch and tier.
+          maximum: 4
+          minimum: 1
+          title: Position
+          type: integer
+        of:
+          description: Seats in this branch and tier.
+          maximum: 4
+          minimum: 1
+          title: Of
+          type: integer
+        status:
+          enum:
+          - open
+          - pending
+          - confirmed
+          - declined
+          title: Status
+          type: string
+        occupant:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+          description: Absent for an open seat.
+        review:
+          anyOf:
+          - $ref: '#/components/schemas/SeatReview'
+          - type: 'null'
+        accessible_label:
+          examples:
+          - 'Left branch, Spark 2 of 4: Marie D. (MD), Profile reviewed: confirmed'
+          title: Accessible Label
+          type: string
+      required:
+      - index
+      - role
+      - branch
+      - tier
+      - position
+      - of
+      - status
+      - occupant
+      - review
+      - accessible_label
+      title: SeatView
+      type: object
+    SessionItem:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        last_seen_at:
+          format: date-time
+          title: Last Seen At
+          type: string
+        expires_at:
+          format: date-time
+          title: Expires At
+          type: string
+        device:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Short description derived from the user agent.
+          title: Device
+        approximate_location:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Network hint only, for example the first part of the IP address.
+          title: Approximate Location
+        current:
+          title: Current
+          type: boolean
+      required:
+      - id
+      - created_at
+      - last_seen_at
+      - expires_at
+      - device
+      - approximate_location
+      - current
+      title: SessionItem
+      type: object
+    SessionList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SessionItem'
+          title: Items
+          type: array
+      required:
+      - items
+      title: SessionList
+      type: object
+    SignedIn:
+      description: Returned by sign-in. The session itself travels only in an HttpOnly cookie.
+      properties:
+        user:
+          $ref: '#/components/schemas/Me'
+      required:
+      - user
+      title: SignedIn
+      type: object
+    StatusEventOut:
+      properties:
+        event_type:
+          title: Event Type
+          type: string
+        old_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Old Status
+        new_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: New Status
+        actor:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+      required:
+      - event_type
+      - old_status
+      - new_status
+      - actor
+      - reason
+      - created_at
+      title: StatusEventOut
+      type: object
+    StatusReviewCreate:
+      additionalProperties: false
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+        review_type_code:
+          maxLength: 40
+          title: Review Type Code
+          type: string
+      required:
+      - member_id
+      - review_type_code
+      title: StatusReviewCreate
+      type: object
+    StatusReviewDecision:
+      additionalProperties: false
+      properties:
+        decision:
+          enum:
+          - confirm
+          - decline
+          title: Decision
+          type: string
+        reason:
+          anyOf:
+          - maxLength: 500
+            minLength: 3
+            type: string
+          - type: 'null'
+          default: null
+          description: Required when declining.
+          title: Reason
+      required:
+      - decision
+      title: StatusReviewDecision
+      type: object
+    StatusReviewOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        member:
+          $ref: '#/components/schemas/MemberRef'
+        group:
+          $ref: '#/components/schemas/GroupRef'
+        seat_index:
+          maximum: 15
+          minimum: 1
+          title: Seat Index
+          type: integer
+        review_type:
+          $ref: '#/components/schemas/ReviewType'
+        status:
+          enum:
+          - pending
+          - confirmed
+          - declined
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        decided_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Decided At
+        decided_by:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+        decision_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Decision Reason
+      required:
+      - id
+      - member
+      - group
+      - seat_index
+      - review_type
+      - status
+      - created_at
+      - decided_at
+      - decided_by
+      - decision_reason
+      title: StatusReviewOut
+      type: object
+    StatusReviewPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/StatusReviewOut'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: StatusReviewPage
+      type: object
+    SupportRequestCreate:
+      additionalProperties: false
+      properties:
+        category:
+          enum:
+          - account
+          - technical
+          - privacy
+          - other
+          title: Category
+          type: string
+        subject:
+          maxLength: 120
+          minLength: 3
+          title: Subject
+          type: string
+        body:
+          maxLength: 4000
+          minLength: 10
+          title: Body
+          type: string
+        contact_email:
+          anyOf:
+          - maxLength: 254
+            pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+            type: string
+          - type: 'null'
+          default: null
+          description: Required when not signed in; ignored when signed in.
+          title: Contact Email
+      required:
+      - category
+      - subject
+      - body
+      title: SupportRequestCreate
+      type: object
+    SupportRequestList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SupportRequestOut'
+          title: Items
+          type: array
+      required:
+      - items
+      title: SupportRequestList
+      type: object
+    SupportRequestOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        category:
+          enum:
+          - account
+          - technical
+          - privacy
+          - other
+          title: Category
+          type: string
+        subject:
+          title: Subject
+          type: string
+        status:
+          enum:
+          - open
+          - in_progress
+          - resolved
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        resolution_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resolution Note
+      required:
+      - id
+      - category
+      - subject
+      - status
+      - created_at
+      - resolution_note
+      title: SupportRequestOut
+      type: object
+    SupportUpdate:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - open
+          - in_progress
+          - resolved
+          title: Status
+          type: string
+        resolution_note:
+          anyOf:
+          - maxLength: 1000
+            type: string
+          - type: 'null'
+          default: null
+          title: Resolution Note
+      required:
+      - status
+      title: SupportUpdate
+      type: object
+    UpdateNotificationPreferences:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/NotificationPreferenceChange'
+          maxItems: 50
+          minItems: 1
+          title: Items
+          type: array
+      required:
+      - items
+      title: UpdateNotificationPreferences
+      type: object
+    UpdatePrivacyRequest:
+      additionalProperties: false
+      properties:
+        phone:
+          anyOf:
+          - enum:
+            - private
+            - group
+            - members
+            type: string
+          - type: 'null'
+          default: null
+          title: Phone
+        whatsapp:
+          anyOf:
+          - enum:
+            - private
+            - group
+            - members
+            type: string
+          - type: 'null'
+          default: null
+          title: Whatsapp
+        email:
+          anyOf:
+          - enum:
+            - private
+            - group
+            - members
+            type: string
+          - type: 'null'
+          default: null
+          title: Email
+        country:
+          anyOf:
+          - enum:
+            - private
+            - group
+            - members
+            type: string
+          - type: 'null'
+          default: null
+          title: Country
+        directory_listed:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Directory Listed
+      title: UpdatePrivacyRequest
+      type: object
+    UpdateProfileRequest:
+      additionalProperties: false
+      description: Only the fields sent are changed. Send null for phone or WhatsApp to remove it.
+      properties:
+        display_name:
+          anyOf:
+          - maxLength: 60
+            minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Display Name
+        country:
+          anyOf:
+          - pattern: ^[A-Z]{2}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Country
+        phone:
+          anyOf:
+          - maxLength: 24
+            minLength: 4
+            type: string
+          - type: 'null'
+          default: null
+          title: Phone
+        whatsapp:
+          anyOf:
+          - maxLength: 24
+            minLength: 4
+            type: string
+          - type: 'null'
+          default: null
+          title: Whatsapp
+        locale:
+          anyOf:
+          - enum:
+            - en
+            - fr
+            type: string
+          - type: 'null'
+          default: null
+          title: Locale
+      title: UpdateProfileRequest
+      type: object
+    VerifyEmailRequest:
+      additionalProperties: false
+      properties:
+        token:
+          maxLength: 200
+          minLength: 20
+          title: Token
+          type: string
+      required:
+      - token
+      title: VerifyEmailRequest
+      type: object
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-rise20_session

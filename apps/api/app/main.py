@@ -1,15 +1,10 @@
 """FastAPI application factory."""
 
-from typing import Literal
-
 from fastapi import APIRouter, FastAPI
-from pydantic import BaseModel
+
+from app.schemas.common import Health
 
 API_PREFIX = "/api/v1"
-
-
-class Health(BaseModel):
-    status: Literal["ok"]
 
 
 def _health_router() -> APIRouter:
