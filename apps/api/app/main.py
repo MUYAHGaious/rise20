@@ -1,10 +1,19 @@
 """FastAPI application factory."""
 
-from fastapi import APIRouter, FastAPI
+from collections.abc import Awaitable, Callable
 
-from app.schemas.common import Health
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+
+from app.config import get_settings
+from app.errors import install_error_handlers
+from app.modules.auth.router import router as auth_router
+from app.modules.profile.router import router as profile_router
+from app.schemas.common import ErrorBody, ErrorDetail, Health
+from app.security.sessions import COOKIE_NAME
 
 API_PREFIX = "/api/v1"
+_UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def _health_router() -> APIRouter:
@@ -25,7 +34,34 @@ def create_app() -> FastAPI:
         docs_url=f"{API_PREFIX}/docs",
         redoc_url=None,
     )
+    install_error_handlers(app)
+
+    @app.middleware("http")
+    async def same_origin_writes(  # pyright: ignore[reportUnusedFunction]
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Cookie-authenticated writes must come from the site itself (CSRF defence).
+        Requests without the session cookie (sign-in, a future mobile app) are not affected."""
+        if request.method in _UNSAFE and COOKIE_NAME in request.cookies:
+            origin = request.headers.get("origin")
+            fetch_site = request.headers.get("sec-fetch-site")
+            allowed = (
+                origin == get_settings().public_origin if origin else fetch_site == "same-origin"
+            )
+            if not allowed:
+                body = ErrorBody(
+                    error=ErrorDetail(code="forbidden", message="Request blocked: wrong origin.")
+                )
+                return JSONResponse(body.model_dump(), status_code=403)
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
     app.include_router(_health_router(), prefix=API_PREFIX)
+    app.include_router(auth_router, prefix=API_PREFIX)
+    app.include_router(profile_router, prefix=API_PREFIX)
     return app
 
 

@@ -2,8 +2,11 @@
 
 from functools import lru_cache
 
-from pydantic import Field, PostgresDsn
+from pydantic import Field, PostgresDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Development-only key. Production refuses to start with it (see the validator below).
+DEV_CONTACT_KEY = "ZGV2LW9ubHktY29udGFjdC1rZXktMzItYnl0ZXMhISE="
 
 
 class Settings(BaseSettings):
@@ -19,6 +22,26 @@ class Settings(BaseSettings):
     """Schema owner's connection, used only by Alembic."""
     public_origin: str = "https://localhost"
     """The one origin users load the site from; used for links in emails and Origin checks."""
+
+    contact_encryption_key: str = DEV_CONTACT_KEY
+    """Base64 of 32 random bytes. Encrypts phone and WhatsApp numbers at rest."""
+    session_days: int = 30
+    verification_hours: int = 24
+    reset_minutes: int = 30
+    invitation_hours: int = 6
+
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_starttls: bool = False
+    mail_from: str = "RISE 20 <no-reply@rise20.example>"
+
+    @model_validator(mode="after")
+    def _production_needs_real_secrets(self) -> Settings:
+        if self.environment == "production" and self.contact_encryption_key == DEV_CONTACT_KEY:
+            raise ValueError("Set RISE20_CONTACT_ENCRYPTION_KEY in production")
+        return self
 
 
 @lru_cache
