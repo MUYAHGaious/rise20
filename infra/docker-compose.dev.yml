@@ -1,0 +1,48 @@
+# Local development stack. The API (port 8000) and website (port 3000) run on
+# the host with hot reload; Caddy serves both from https://localhost so cookies,
+# Origin checks and the CSP behave as they will in production.
+#
+#   docker compose -f infra/docker-compose.dev.yml --env-file .env up -d
+
+name: rise20-dev
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${RISE20_DEV_POSTGRES_PASSWORD:?set in .env}
+      RISE20_OWNER_PASSWORD: ${RISE20_DEV_OWNER_PASSWORD:?set in .env}
+      RISE20_APP_PASSWORD: ${RISE20_DEV_APP_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql (not .../data).
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rise20"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - "127.0.0.1:8025:8025"   # web inbox
+      - "127.0.0.1:1025:1025"   # SMTP
+
+  caddy:
+    image: caddy:2.10
+    ports:
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:80:80"
+    volumes:
+      - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  postgres-data:
+  caddy-data:
