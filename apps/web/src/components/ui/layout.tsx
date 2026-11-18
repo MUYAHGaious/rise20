@@ -37,7 +37,7 @@ export const buttonPrimary =
 export const buttonSecondary =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line-strong px-6 font-semibold text-fg hover:bg-panel-raised";
 export const inputClass =
-  "block min-h-12 w-full rounded-xl border border-line-strong bg-white px-3.5 text-base text-fg placeholder:text-muted/70 aria-[invalid=true]:border-declined";
+  "block min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-base text-fg placeholder:text-muted/70 aria-[invalid=true]:border-declined";
 export const labelClass = "mb-1.5 block text-sm font-medium text-fg";
 export const hintClass = "mt-1.5 text-sm text-muted";
 

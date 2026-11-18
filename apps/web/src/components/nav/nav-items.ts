@@ -12,9 +12,12 @@ import {
   type IconProps,
 } from "@/components/ui/icons";
 
+export type NavKey = "home" | "board" | "journey" | "invitations" | "community" | "chat" | "notifications" | "profile" | "support";
+
 export type NavItem = {
   href: string;
-  label: string;
+  /** Key under "nav" in the message files. */
+  key: NavKey;
   icon: ComponentType<IconProps>;
   /** Shown in the phone bottom bar; the rest go under "More". */
   primary: boolean;
@@ -24,14 +27,14 @@ export type NavItem = {
 /** The nine destinations from PRD §5, identical on phone and desktop. */
 export function navItems(base: string): NavItem[] {
   return [
-    { href: `${base}/home`, label: "Home", icon: HomeIcon, primary: true },
-    { href: `${base}/board`, label: "My Board", icon: BoardIcon, primary: true },
-    { href: `${base}/journey`, label: "My Journey", icon: JourneyIcon, primary: false },
-    { href: `${base}/invitations`, label: "Invitations", icon: InviteIcon, primary: false },
-    { href: `${base}/community`, label: "Community", icon: CommunityIcon, primary: false },
-    { href: `${base}/chat`, label: "Board Chat", icon: ChatIcon, primary: true, badgeKey: "chat" },
-    { href: `${base}/notifications`, label: "Notifications", icon: BellIcon, primary: true, badgeKey: "notifications" },
-    { href: `${base}/profile`, label: "Profile", icon: UserIcon, primary: false },
-    { href: `${base}/support`, label: "Support", icon: HelpIcon, primary: false },
+    { href: `${base}/home`, key: "home", icon: HomeIcon, primary: true },
+    { href: `${base}/board`, key: "board", icon: BoardIcon, primary: true },
+    { href: `${base}/journey`, key: "journey", icon: JourneyIcon, primary: false },
+    { href: `${base}/invitations`, key: "invitations", icon: InviteIcon, primary: false },
+    { href: `${base}/community`, key: "community", icon: CommunityIcon, primary: false },
+    { href: `${base}/chat`, key: "chat", icon: ChatIcon, primary: true, badgeKey: "chat" },
+    { href: `${base}/notifications`, key: "notifications", icon: BellIcon, primary: true, badgeKey: "notifications" },
+    { href: `${base}/profile`, key: "profile", icon: UserIcon, primary: false },
+    { href: `${base}/support`, key: "support", icon: HelpIcon, primary: false },
   ];
 }

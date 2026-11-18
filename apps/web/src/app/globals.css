@@ -8,6 +8,7 @@
   /* Light, institutional theme: white surfaces, navy as the strong colour, gold as accent.
      Contrast on white: fg 16.6:1, muted 5.9:1, accent 5.4:1, line-strong 3.5:1. */
   --color-navy: #101b30;
+  --color-on-gold: #101b30;
   --color-navy-2: #22344d;
   --color-fg: #101b30;
   --color-ink: #eef2f8;
@@ -36,19 +37,48 @@
 
 :root {
   color-scheme: light;
+  --page: #f4f6fb;
+  --glow-a: rgb(231 193 111 / 0.16);
+  --glow-b: rgb(34 52 77 / 0.1);
+}
+
+/* Dark theme: the same tokens, re-valued. Chosen by the member; see ThemeToggle. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0c1424;
+  --glow-a: rgb(231 193 111 / 0.09);
+  --glow-b: rgb(59 92 140 / 0.3);
+  --color-navy: #2c4b7e;
+  --color-navy-2: #38609f;
+  --color-fg: #ffffff;
+  --color-text: #ffffff;
+  --color-ink: #101b30;
+  --color-ink-deep: #0b1220;
+  --color-panel: #18263f;
+  --color-panel-raised: #22344d;
+  --color-surface: #18263f;
+  --color-line: #2b405d;
+  --color-line-strong: #6b819f;
+  --color-accent: #e7c16f;
+  --color-muted: #a9b9d0;
+  --color-pending: #f5b942;
+  --color-declined: #f87171;
+  --color-declined-text: #ff8a80;
+  --color-open: #94a3b8;
+  --color-success: #6ee7b7;
 }
 
 html {
-  background: #f4f6fb;
+  background: var(--page);
   color: var(--color-text);
   -webkit-text-size-adjust: 100%;
 }
 
 body {
   background:
-    radial-gradient(50rem 26rem at 100% -10%, rgb(231 193 111 / 0.16), transparent 60%),
-    radial-gradient(46rem 28rem at -10% -5%, rgb(34 52 77 / 0.1), transparent 65%),
-    #f4f6fb;
+    radial-gradient(50rem 26rem at 100% -10%, var(--glow-a), transparent 60%),
+    radial-gradient(46rem 28rem at -10% -5%, var(--glow-b), transparent 65%),
+    var(--page);
   background-attachment: fixed;
   color: var(--color-text);
   font-family: var(--font-sans);
@@ -61,6 +91,9 @@ body {
     linear-gradient(135deg, #24395c 0%, #101b30 55%, #0b1220 100%);
   color: #ffffff;
   box-shadow: 0 22px 40px -22px rgb(16 27 48 / 0.7);
+}
+:root[data-theme="dark"] .gold-card {
+  box-shadow: inset 0 0 0 1px rgb(231 193 111 / 0.22), 0 22px 40px -22px rgb(0 0 0 / 0.8);
 }
 
 /* Visible focus on every interactive element, 3:1+ against navy. */

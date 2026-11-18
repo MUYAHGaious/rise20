@@ -37,7 +37,7 @@ export function Logo({ size = 36, onDark = false, className = "" }: { size?: num
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <LogoMark size={size} />
-      <span className={`font-display font-bold tracking-tight ${onDark ? "text-white" : "text-navy"}`} style={{ fontSize: size * 0.56 }}>
+      <span className={`font-display font-bold tracking-tight ${onDark ? "text-white" : "text-fg"}`} style={{ fontSize: size * 0.56 }}>
         RISE <span className={onDark ? "text-gold" : "text-accent"}>20</span>
       </span>
     </span>

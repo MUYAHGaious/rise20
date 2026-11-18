@@ -52,7 +52,7 @@ export default function AdminOverviewPage() {
     <>
       <PrototypeBanner />
       <div className="lg:flex">
-        <nav aria-label="Administration" className="border-b border-line bg-white lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0 lg:p-4">
+        <nav aria-label="Administration" className="border-b border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0 lg:p-4">
           <div className="hidden px-2 pb-5 lg:block">
             <Logo size={34} />
             <p className="mt-1 pl-0.5 text-sm text-muted">Administration</p>
@@ -101,7 +101,7 @@ export default function AdminOverviewPage() {
                       <p className="font-medium">{q.label}</p>
                       <p className="text-sm text-muted">{q.note}</p>
                     </div>
-                    <span className={`min-w-10 rounded-full px-3 py-1 text-center font-semibold tabular-nums ${q.value > 0 ? "bg-gold text-navy" : "bg-ink text-muted"}`}>
+                    <span className={`min-w-10 rounded-full px-3 py-1 text-center font-semibold tabular-nums ${q.value > 0 ? "bg-gold text-on-gold" : "bg-ink text-muted"}`}>
                       {q.value}
                     </span>
                   </li>

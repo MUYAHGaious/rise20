@@ -219,7 +219,7 @@ export function Board({ board, cards, chatHref, announcement = null }: Props) {
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => setView(v)}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ${view === v ? "bg-white text-navy" : "text-white hover:bg-white/10"}`}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ${view === v ? "bg-white text-on-gold" : "text-white hover:bg-white/10"}`}
               >
                 {v === "tree" ? <GridIcon size={16} /> : <ListIcon size={16} />}
                 {v === "tree" ? "Board" : "List"}

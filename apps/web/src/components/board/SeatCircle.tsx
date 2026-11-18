@@ -24,7 +24,7 @@ const RING: Record<SeatView["status"], string> = {
 };
 
 const BADGE: Record<Exclude<SeatView["status"], "open">, { className: string; icon: React.ReactNode }> = {
-  confirmed: { className: "bg-gold text-navy", icon: <CheckIcon size={12} /> },
+  confirmed: { className: "bg-gold text-on-gold", icon: <CheckIcon size={12} /> },
   pending: { className: "bg-pending text-white", icon: <ClockIcon size={12} /> },
   declined: { className: "bg-declined text-white", icon: <CrossIcon size={12} /> },
 };
@@ -76,7 +76,7 @@ export function SeatCircle({
       <span className="leading-none tracking-wide">{seat.occupant?.initials ?? ROLE_LETTER[seat.role]}</span>
       {badge ? (
         <motion.span
-          className={`absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full ring-2 ring-white ${badge.className}`}
+          className={`absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full ring-2 ring-surface ${badge.className}`}
           initial={celebrate ? { scale: 0, rotate: -90 } : false}
           animate={{ scale: 1, rotate: 0 }}
           transition={{ type: "spring", stiffness: 500, damping: 18, delay: 0.350 }}

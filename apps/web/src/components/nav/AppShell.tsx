@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { MotionConfig, motion } from "motion/react";
+import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CrossIcon, MoreIcon } from "@/components/ui/icons";
 import { navItems, type NavItem } from "./nav-items";
 import { Logo } from "@/components/brand/Logo";
+import { LocaleSwitch } from "@/components/ui/LocaleSwitch";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 type Badges = { chat: number; notifications: number };
 
@@ -46,15 +49,10 @@ function subscribeCollapsed(onChange: () => void) {
   };
 }
 
-function badgeText(item: NavItem, badges: Badges): string {
-  const n = item.badgeKey ? badges[item.badgeKey] : 0;
-  return n > 0 ? `, ${n} unread` : "";
-}
-
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span aria-hidden="true" className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold leading-5 text-navy ring-2 ring-white">
+    <span aria-hidden="true" className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold leading-5 text-on-gold ring-2 ring-surface">
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -72,6 +70,13 @@ export function AppShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const t = useTranslations("common");
+  const tn = useTranslations("nav");
+  const badgeText = (item: NavItem) => {
+    const n = item.badgeKey ? badges[item.badgeKey] : 0;
+    return n > 0 ? `, ${t("unread", { count: n })}` : "";
+  };
+  const themeLabels = { toDark: t("themeToDark"), toLight: t("themeToLight") };
   const items = navItems(base);
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
   const more = useRef<HTMLDialogElement>(null);
@@ -85,14 +90,14 @@ export function AppShell({
   return (
     <MotionConfig reducedMotion="user">
     <div className="lg:flex">
-      <a href="#main" className="sr-only z-50 rounded-full bg-gold px-4 py-2 text-navy focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
-        Skip to content
+      <a href="#main" className="sr-only z-50 rounded-full bg-gold px-4 py-2 text-on-gold focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
+        {t("skip")}
       </a>
 
       {/* Desktop: collapsible sidebar */}
       <nav
         aria-label="Main"
-        className={`sticky top-0 hidden h-dvh shrink-0 flex-col bg-white py-5 ring-1 ring-navy/10 transition-[width] lg:flex ${
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col bg-surface py-5 ring-1 ring-navy/10 transition-[width] lg:flex ${
           collapsed ? "w-[76px] px-2.5" : "w-64 px-4"
         }`}
       >
@@ -102,7 +107,7 @@ export function AppShell({
             type="button"
             onClick={() => storeCollapsed(!collapsed)}
             aria-expanded={!collapsed}
-            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            aria-label={collapsed ? t("expandMenu") : t("collapseMenu")}
             className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface hover:text-fg"
           >
             {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
@@ -117,8 +122,8 @@ export function AppShell({
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  aria-label={collapsed ? `${item.label}${badgeText(item, badges)}` : undefined}
-                  title={collapsed ? item.label : undefined}
+                  aria-label={collapsed ? `${tn(item.key)}${badgeText(item)}` : undefined}
+                  title={collapsed ? tn(item.key) : undefined}
                   className={`relative flex min-h-12 items-center gap-3 rounded-full px-4 text-[15px] font-medium ${
                     active ? "text-white" : "text-muted hover:bg-ink hover:text-fg"
                   } ${collapsed ? "justify-center px-0" : ""}`}
@@ -128,12 +133,12 @@ export function AppShell({
                     <item.icon />
                   </span>
                   {collapsed ? (
-                    count > 0 ? <span aria-hidden="true" className="absolute top-2 right-3 size-2.5 rounded-full bg-gold ring-2 ring-white" /> : null
+                    count > 0 ? <span aria-hidden="true" className="absolute top-2 right-3 size-2.5 rounded-full bg-gold ring-2 ring-surface" /> : null
                   ) : (
                     <>
-                      <span className="relative flex-1">{item.label}</span>
+                      <span className="relative flex-1">{tn(item.key)}</span>
                       {active ? null : <Badge count={count} />}
-                      {count > 0 ? <span className="sr-only">{badgeText(item, badges)}</span> : null}
+                      {count > 0 ? <span className="sr-only">{badgeText(item)}</span> : null}
                     </>
                   )}
                 </Link>
@@ -141,7 +146,11 @@ export function AppShell({
             );
           })}
         </ul>
-        <div className={`mt-auto flex items-center gap-3 rounded-full bg-surface/80 p-2 ${collapsed ? "justify-center" : ""}`}>
+        <div className={`mt-auto mb-3 flex items-center gap-2 ${collapsed ? "flex-col" : "px-1"}`}>
+          {collapsed ? null : <LocaleSwitch />}
+          <ThemeToggle labels={themeLabels} />
+        </div>
+        <div className={`flex items-center gap-3 rounded-full bg-ink p-2 ${collapsed ? "justify-center" : ""}`}>
           <span className="gold-card grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold shadow-none" aria-hidden="true">
             {member.initials}
           </span>
@@ -153,10 +162,14 @@ export function AppShell({
         {/* Phone: slim top bar with the wordmark and the member's avatar */}
         <header className="flex items-center justify-between px-5 pt-4 lg:hidden">
           <Logo size={34} />
+          <div className="flex items-center gap-2">
+            <LocaleSwitch />
+            <ThemeToggle labels={themeLabels} />
           <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center rounded-full text-sm font-bold shadow-none">
             {member.initials}
-            <span className="sr-only">, {member.name}, profile</span>
+            <span className="sr-only">, {t("profileOf", { name: member.name })}</span>
           </Link>
+          </div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-xl px-5 pt-5 pb-32 md:max-w-3xl lg:max-w-5xl lg:px-10 lg:pt-10 lg:pb-12">
           {children}
@@ -166,7 +179,7 @@ export function AppShell({
       {/* Phone and tablet: floating pill bar with four destinations plus More */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-[1.75rem] bg-white/95 px-2 shadow-[0_14px_40px_-10px_rgb(16_27_48/0.35)] ring-1 ring-navy/10 backdrop-blur lg:hidden"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-[1.75rem] bg-surface/95 px-2 shadow-[0_14px_40px_-10px_rgb(16_27_48/0.35)] ring-1 ring-navy/10 backdrop-blur lg:hidden"
       >
         <ul className="grid grid-cols-5">
           {items
@@ -179,7 +192,7 @@ export function AppShell({
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-navy" : "text-muted"}`}
+                    className={`flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? "text-fg" : "text-muted"}`}
                   >
                     <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "text-white" : ""}`}>
                       {active ? <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-navy" transition={PILL} /> : null}
@@ -192,8 +205,8 @@ export function AppShell({
                         </span>
                       ) : null}
                     </span>
-                    <span>{item.label}</span>
-                    {count > 0 ? <span className="sr-only">{badgeText(item, badges)}</span> : null}
+                    <span>{tn(item.key)}</span>
+                    {count > 0 ? <span className="sr-only">{badgeText(item)}</span> : null}
                   </Link>
                 </li>
               );
@@ -203,7 +216,7 @@ export function AppShell({
               type="button"
               onClick={() => more.current?.showModal()}
               aria-haspopup="dialog"
-              className={`flex min-h-[4.25rem] w-full flex-col items-center justify-center gap-1 text-[11px] font-medium ${moreActive ? "text-navy" : "text-muted"}`}
+              className={`flex min-h-[4.25rem] w-full flex-col items-center justify-center gap-1 text-[11px] font-medium ${moreActive ? "text-fg" : "text-muted"}`}
             >
               <span className={`relative grid h-8 w-14 place-items-center rounded-full ${moreActive ? "text-white" : ""}`}>
                 {moreActive ? <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-navy" transition={PILL} /> : null}
@@ -211,7 +224,7 @@ export function AppShell({
                   <MoreIcon size={22} />
                 </span>
               </span>
-              <span>More</span>
+              <span>{t("more")}</span>
             </button>
           </li>
         </ul>
@@ -219,7 +232,7 @@ export function AppShell({
 
       <dialog
         ref={more}
-        aria-label="More destinations"
+        aria-label={t("moreDestinations")}
         onClick={(e) => {
           if (e.target === e.currentTarget) more.current?.close();
         }}
@@ -227,8 +240,8 @@ export function AppShell({
       >
         <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold">More</h2>
-            <button type="button" autoFocus onClick={() => more.current?.close()} aria-label="Close" className="grid size-11 place-items-center rounded-full bg-ink/60 text-muted hover:text-fg">
+            <h2 className="font-display text-lg font-semibold">{t("more")}</h2>
+            <button type="button" autoFocus onClick={() => more.current?.close()} aria-label={t("close")} className="grid size-11 place-items-center rounded-full bg-ink/60 text-muted hover:text-fg">
               <CrossIcon size={18} />
             </button>
           </div>
@@ -243,7 +256,7 @@ export function AppShell({
                   <span className={`grid size-10 place-items-center rounded-full ${isActive(item.href) ? "bg-ink/15" : "bg-ink/60 text-accent"}`}>
                     <item.icon />
                   </span>
-                  {item.label}
+                  {tn(item.key)}
                 </Link>
               </li>
             ))}

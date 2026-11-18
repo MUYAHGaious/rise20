@@ -23,7 +23,7 @@ export function JourneyProgress({ journey }: { journey: Journey }) {
             >
               {emblem ? <Emblem name={emblem} size={current ? 48 : 40} dim={!current && !done} /> : i + 1}
               {done ? (
-                <span className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full bg-gold text-navy ring-2 ring-white">
+                <span className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full bg-gold text-on-gold ring-2 ring-surface">
                   <CheckIcon size={10} />
                 </span>
               ) : null}
