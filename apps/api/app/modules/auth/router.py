@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app import audit
 from app.config import get_settings
@@ -167,6 +168,49 @@ def _device_used_by_other(db: Db, user_id: uuid.UUID) -> bool:
         )
     )
     return db.execute(stmt.limit(1)).first() is not None
+
+
+def confirm_account(
+    db: Session, user: User, *, actor: uuid.UUID, action: str, reason: str | None = None
+) -> None:
+    """Marks the email confirmed and the account active, with the same checks whether the member
+    used the email link or an administrator confirmed them. Unused confirmation links expire."""
+    contact = db.get(UserContact, user.id)
+    phone = decrypt(contact.phone_ciphertext) if contact is not None else None
+    if contact is not None and phone is not None and contact.phone_lookup is None:
+        if _phone_owner(db, phone) is not None:
+            raise ApiError(
+                409,
+                "This phone number was claimed by another account before this one was confirmed. "
+                "Contact support.",
+                code="phone_taken",
+            )
+        contact.phone_lookup = lookup_hash(phone, "phone")
+    # Several unconfirmed sign-ups from one browser: only the first one confirmed counts.
+    if _flag(db, "registration.one_account_per_device", True) and _device_used_by_other(
+        db, user.id
+    ):
+        raise ApiError(
+            403,
+            "An account was already created on this device. Only one account is allowed per device. "
+            "If you think this is wrong, contact support.",
+            code="device_has_account",
+        )
+    db.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == "email_verification",
+            AuthToken.used_at.is_(None),
+        )
+        .values(used_at=now())
+    )
+    user.email_verified_at = now()
+    if user.account_status == "pending_verification":
+        user.account_status = "active"
+    audit.record(
+        db, actor=actor, action=action, target_type="user", target_id=user.id, reason=reason
+    )
 
 
 def _set_device(response: Response, marker: str) -> None:
@@ -381,34 +425,7 @@ def verify_email(body: VerifyEmailRequest, request: Request, db: Db) -> Message:
         return Message(message="Your email is confirmed. You can sign in.")
     if token.used_at is not None or token.expires_at <= now():
         raise ApiError(400, "This link has expired. Request a new one.", code="expired_token")
-    contact = db.get(UserContact, user.id)
-    phone = decrypt(contact.phone_ciphertext) if contact is not None else None
-    if contact is not None and phone is not None and contact.phone_lookup is None:
-        lookup = lookup_hash(phone, "phone")
-        if _phone_owner(db, phone) is not None:
-            raise ApiError(
-                409,
-                "This phone number was claimed by another account before you confirmed. Contact support.",
-                code="phone_taken",
-            )
-        contact.phone_lookup = lookup
-    # Several unconfirmed sign-ups from one browser: only the first one confirmed counts.
-    if _flag(db, "registration.one_account_per_device", True) and _device_used_by_other(
-        db, user.id
-    ):
-        raise ApiError(
-            403,
-            "An account was already created on this device. Only one account is allowed per device. "
-            "If you think this is wrong, contact support.",
-            code="device_has_account",
-        )
-    token.used_at = now()
-    user.email_verified_at = now()
-    if user.account_status == "pending_verification":
-        user.account_status = "active"
-    audit.record(
-        db, actor=user.id, action="account.verify_email", target_type="user", target_id=user.id
-    )
+    confirm_account(db, user, actor=user.id, action="account.verify_email")
     db.commit()
     return Message(message="Your email is confirmed. You can sign in.")
 

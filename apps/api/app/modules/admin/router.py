@@ -37,6 +37,7 @@ from app.db.models import (
 from app.domain.board import seat
 from app.domain.initials import initials
 from app.errors import ApiError
+from app.modules.auth.router import confirm_account
 from app.modules.board.service import apply_assignment, create_group, seat_of
 from app.modules.common import decode_cursor, encode_cursor, group_ref, member_ref, users_by_id
 from app.modules.community.router import invitation_status
@@ -414,6 +415,28 @@ def release_device(
         target_id=user.id,
         reason=body.reason,
     )
+    db.commit()
+    return _member_detail(db, user)
+
+
+@router.post(
+    "/members/{member_id}/confirm-account",
+    response_model=a.AdminMemberDetail,
+    operation_id="adminConfirmAccount",
+)
+def confirm_member_account(
+    member_id: uuid.UUID, body: a.RevokeRequest, current: Admin, db: Db
+) -> a.AdminMemberDetail:
+    """Confirms a sign-up that never used its email link (for example, the email didn't arrive).
+    Phone and one-account-per-device rules still apply; the reason goes to the audit log."""
+    user = _user_or_404(db, member_id)
+    _require_outranks(current.user, user)
+    if user.email_verified_at is not None:
+        raise ApiError(409, "This account is already confirmed.")
+    confirm_account(
+        db, user, actor=current.user.id, action="member.confirm_account", reason=body.reason
+    )
+    notify(db, user.id, "account.status", status="active", reason="The RISE 20 team confirmed it.")
     db.commit()
     return _member_detail(db, user)
 

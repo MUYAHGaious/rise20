@@ -9,7 +9,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models import User
 from tests.conftest import Api
-from tests.helpers import fresh_device, new_identity, new_invitation, register_and_verify, sign_in
+from tests.helpers import (
+    fresh_device,
+    new_identity,
+    new_invitation,
+    register,
+    register_and_verify,
+    sign_in,
+)
 
 pytestmark = pytest.mark.db
 
@@ -274,3 +281,49 @@ def test_staff_cannot_act_on_equal_or_higher_accounts(api: Api, db: Session) -> 
         json={"status": "suspended", "reason": "Testing rank"},
     )
     assert below.status_code == 200
+
+
+def test_admin_confirms_an_account_without_the_email_link(api: Api, db: Session) -> None:
+    member = register(api)  # never clicks the link
+    link = api.link_token(member["email"])
+    member_id = uid(db, member["email"])
+
+    sign_in(api, make(api, db, "moderator"))
+    path = f"/api/v1/admin/members/{member_id}/confirm-account"
+    assert api.client.post(path, json={"reason": "Checked by phone"}).status_code == 403
+
+    sign_in(api, make(api, db, "administrator"))
+    confirmed = api.client.post(path, json={"reason": "Checked by phone"})
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["account_status"] == "active"
+    assert confirmed.json()["email_verified"] is True
+    again = api.client.post(path, json={"reason": "Twice"})
+    assert again.status_code == 409
+
+    entries = api.client.get(
+        "/api/v1/admin/audit-logs", params={"action": "member.confirm_account"}
+    ).json()["items"]
+    assert entries
+    assert entries[0]["reason"] == "Checked by phone"
+
+    # The member can sign in now, and the unused email link no longer works.
+    sign_in(api, member)
+    stale = api.client.post("/api/v1/auth/verify-email", json={"token": link})
+    assert stale.json()["message"].startswith("Your email is confirmed")  # harmless, not an error
+
+
+def test_admin_confirmation_keeps_the_one_account_per_device_rule(api: Api, db: Session) -> None:
+    fresh_device(api)
+    first = new_identity() | {"invitation_token": new_invitation(api)}
+    second = new_identity() | {"invitation_token": new_invitation(api)}
+    assert api.client.post("/api/v1/auth/register", json=first).status_code == 202
+    assert api.client.post("/api/v1/auth/register", json=second).status_code == 202
+    api.client.post("/api/v1/auth/verify-email", json={"token": api.link_token(first["email"])})
+
+    sign_in(api, make(api, db, "administrator"))
+    refused = api.client.post(
+        f"/api/v1/admin/members/{uid(db, second['email'])}/confirm-account",
+        json={"reason": "Asked by support"},
+    )
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "device_has_account"

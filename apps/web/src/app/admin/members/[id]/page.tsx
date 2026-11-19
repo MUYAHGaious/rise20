@@ -72,6 +72,15 @@ export default async function MemberDetailPage(props: PageProps<"/admin/members/
           )}
         </Panel>
 
+        {admin && !self && !m.email_verified ? (
+          <Panel title="Confirm account">
+            <p className="mb-3 text-sm text-muted">
+              This person signed up but hasn’t used the link in their confirmation email. If you’ve checked who they are, you can confirm the account here so they can sign in. Their old email link will stop working.
+            </p>
+            <ActionForm path={`/api/v1/admin/members/${m.id}/confirm-account`} fields={[REASON]} submitLabel="Confirm account" done="Confirmed. They can sign in now." />
+          </Panel>
+        ) : null}
+
         {admin && !self && (m.account_status === "active" || m.account_status === "suspended") ? (
           <Panel title={m.account_status === "active" ? "Suspend account" : "Reactivate account"}>
             <ActionForm

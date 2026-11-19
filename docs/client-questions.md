@@ -15,5 +15,6 @@ Please answer in writing. Questions 1–3 are needed before the dashboard and bo
 | 9 | Data protection (Law 2024/017). The PRD does not cover these and they are not in the build. Does your lawyer require any of them: authorisation for processing, permission to host outside Cameroon, a minimum age or parental consent, a way for members to download their data, a set period for keeping sign-in records? | Not built |
 | 10 | Launch language: English only, or English and French? | Both are supported; English is the default |
 | 11 | Theme: the PRD asks for a dark navy interface. The prototype offers light and dark, chosen by the member. Is that acceptable, and which should be the default? | Follows the member's device setting |
+| 12 | Manual account confirmation (added at the developer's request, not in the PRD): administrators can confirm a sign-up whose email link was never used, for example when the email did not arrive. It requires a reason, is recorded in the audit log, and still applies the one-account-per-phone and one-account-per-device rules. Keep it, or remove it so every account must confirm by email? | Kept, administrators only |
 
 Two small corrections to the PRD: the cover page says version 1.0 (the file and addendum say 1.1), and it points to "Section 18" for open decisions, which are in Section 24.

@@ -2301,8 +2301,56 @@ paths:
         required: true
         content:
           application/json:
-            schema: &id014
+            schema: &id012
               $ref: '#/components/schemas/RevokeRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id011
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/members/{member_id}/confirm-account:
+    post:
+      operationId: adminConfirmAccount
+      tags:
+      - admin
+      summary: Confirm an account whose email link was never used
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *id012
       responses:
         '200':
           description: Success
@@ -2376,7 +2424,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id012
+              schema: &id013
                 $ref: '#/components/schemas/AdminGroupDetail'
         '401':
           description: Not signed in
@@ -2420,7 +2468,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id012
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2463,7 +2511,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id012
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2512,7 +2560,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id012
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2561,7 +2609,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id012
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2676,7 +2724,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id013
+              schema: &id014
                 $ref: '#/components/schemas/ProposalOut'
         '401':
           description: Not signed in
@@ -2731,7 +2779,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id013
+              schema: *id014
         '401':
           description: Not signed in
           content:
@@ -2779,7 +2827,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id013
+              schema: *id014
         '401':
           description: Not signed in
           content:
@@ -3183,7 +3231,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: *id014
+            schema: *id012
       responses:
         '200':
           description: Success

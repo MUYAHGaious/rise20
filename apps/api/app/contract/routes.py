@@ -773,6 +773,17 @@ ROUTES: tuple[RouteSpec, ...] = (
         errors=_ADMIN_ERRORS,
     ),
     _r(
+        "post",
+        "/admin/members/{member_id}/confirm-account",
+        "adminConfirmAccount",
+        "admin",
+        "Confirm an account whose email link was never used",
+        "admin",
+        a.AdminMemberDetail,
+        request=a.RevokeRequest,
+        errors=_ADMIN_ERRORS,
+    ),
+    _r(
         "get",
         "/admin/groups",
         "adminListGroups",
