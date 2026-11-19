@@ -4,7 +4,8 @@
 
 Creates three staff accounts and one GENESIS board with fictional members,
 reviews, chat messages and an announcement. Every email ends in
-@example.test. Refuses to run in production.
+@example.test. In production it runs only when RISE20_SEED_PASSWORD is set
+(at least 20 characters), so a public test server never uses the password below.
 
 Demo sign-ins (development only; all use the password below):
     superadmin@example.test   super administrator
@@ -14,6 +15,7 @@ Demo sign-ins (development only; all use the password below):
     prisca@example.test       member, seat 9
 """
 
+import os
 import sys
 import uuid
 from datetime import UTC, datetime
@@ -76,7 +78,7 @@ def _user(db: Session, username: str, name: str, email: str, role: str, phone_su
         display_name=name,
         email=email,
         country="CM",
-        password_hash=hash_password(DEMO_PASSWORD),
+        password_hash=hash_password(_password()),
         account_status="active",
         email_verified_at=datetime.now(UTC),
         role=role,
@@ -202,9 +204,19 @@ def seed(db: Session) -> None:
     print("Demo data created. Sign-ins are listed at the top of app/seed.py.")
 
 
+def _password() -> str:
+    """The demo sign-in password: the server's own when set, else the development one."""
+    return os.environ.get("RISE20_SEED_PASSWORD") or DEMO_PASSWORD
+
+
 def main() -> None:
-    if get_settings().environment == "production":
-        sys.exit("Refusing to load demo data in production.")
+    if (
+        get_settings().environment == "production"
+        and len(os.environ.get("RISE20_SEED_PASSWORD", "")) < 20
+    ):
+        sys.exit(
+            "Refusing to load demo data in production without RISE20_SEED_PASSWORD (20+ characters)."
+        )
     with sessionmaker(bind=get_engine(), expire_on_commit=False)() as db:
         seed(db)
 

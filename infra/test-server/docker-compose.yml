@@ -1,0 +1,96 @@
+# RISE 20 test server: reached at https://<server IP>:<port> with a self-signed
+# certificate. Only Caddy publishes a port; everything else stays on the
+# private network. Secrets come from .env next to this file (made by setup.sh).
+#
+#   docker compose -p rise20-test up -d --build
+
+name: rise20-test
+
+services:
+  postgres:
+    image: postgres:18.1
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run setup.sh}
+      RISE20_OWNER_PASSWORD: ${OWNER_PASSWORD:?run setup.sh}
+      RISE20_APP_PASSWORD: ${APP_PASSWORD:?run setup.sh}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ../postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rise20"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+    networks: [internal]
+
+  api:
+    build: ../../apps/api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RISE20_ENVIRONMENT: production
+      RISE20_DATABASE_URL: postgresql+psycopg://rise20_app:${APP_PASSWORD}@postgres:5432/rise20
+      RISE20_MIGRATION_DATABASE_URL: postgresql+psycopg://rise20_owner:${OWNER_PASSWORD}@postgres:5432/rise20
+      RISE20_PUBLIC_ORIGIN: https://${PUBLIC_IP}:${PUBLIC_PORT}
+      RISE20_CONTACT_ENCRYPTION_KEY: ${CONTACT_KEY:?run setup.sh}
+      RISE20_TRUSTED_PROXIES: '["172.30.20.10"]'
+      RISE20_SMTP_HOST: mailpit
+      RISE20_SMTP_PORT: "1025"
+      RISE20_MAIL_FROM: RISE 20 <no-reply@rise20.test>
+      RISE20_SEED_PASSWORD: ${SEED_PASSWORD:?run setup.sh}
+    mem_limit: 384m
+    networks: [internal]
+
+  web:
+    build: ../../apps/web
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    mem_limit: 384m
+    networks: [internal]
+
+  # Catches every email the site sends (confirmation, reset links) instead of
+  # delivering it. Read it at /mail/, behind a password.
+  mailpit:
+    image: axllent/mailpit:v1.29
+    restart: unless-stopped
+    environment:
+      MP_WEBROOT: /mail/
+      MP_MAX_MESSAGES: "2000"
+    mem_limit: 128m
+    networks: [internal]
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    depends_on: [web, api, mailpit]
+    ports:
+      - "${PUBLIC_PORT}:${PUBLIC_PORT}"
+    environment:
+      PUBLIC_IP: ${PUBLIC_IP}
+      PUBLIC_PORT: ${PUBLIC_PORT}
+      MAIL_USER: ${MAIL_USER}
+      MAIL_HASH: ${MAIL_HASH:?run setup.sh}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    mem_limit: 128m
+    networks:
+      internal:
+        ipv4_address: 172.30.20.10
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.30.20.0/24
+
+volumes:
+  postgres-data:
+  caddy-data:

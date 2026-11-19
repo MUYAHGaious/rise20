@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${API_INTERNAL_URL}/api/:path*` }];
   },
   poweredByHeader: false,
+  // A self-contained server for the Docker image (apps/web/Dockerfile).
+  output: "standalone",
 };
 
 const withNextIntl = createNextIntlPlugin();

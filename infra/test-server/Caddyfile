@@ -1,0 +1,40 @@
+# One origin on the server's IP address: / -> website, /api -> API,
+# /mail/ -> the test inbox (password protected). Caddy's own CA signs the
+# certificate, so browsers show a warning the first time.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+	default_sni {$PUBLIC_IP}
+}
+
+https://{$PUBLIC_IP}:{$PUBLIC_PORT} {
+	tls internal
+
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		-Server
+	}
+
+	handle /api/* {
+		# flush_interval -1 keeps live updates (Server-Sent Events) streaming.
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /mail* {
+		basic_auth {
+			{$MAIL_USER} {$MAIL_HASH}
+		}
+		reverse_proxy mailpit:8025
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
