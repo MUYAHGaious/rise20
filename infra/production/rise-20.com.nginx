@@ -1,0 +1,48 @@
+# RISE 20 on rise-20.com. Forwards to the Docker stack in this folder:
+#   /api/*          -> API      (127.0.0.1:8322)
+#   everything else -> website  (127.0.0.1:8321)
+#
+# Install (as root), after DNS for rise-20.com and www.rise-20.com points at 161.97.162.79:
+#   sudo cp ~/rise20/infra/production/rise-20.com.nginx /etc/nginx/sites-available/rise-20.com
+#   sudo ln -s /etc/nginx/sites-available/rise-20.com /etc/nginx/sites-enabled/
+#   sudo nginx -t && sudo systemctl reload nginx
+#   sudo certbot --nginx -d rise-20.com -d www.rise-20.com   # adds HTTPS
+
+server {
+    server_name www.rise-20.com;
+    return 301 https://rise-20.com$request_uri;
+}
+
+server {
+    server_name rise-20.com;
+
+    client_max_body_size 1m;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options DENY always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    server_tokens off;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8322;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Live updates (Server-Sent Events) must stream, not buffer.
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8321;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    listen 80;
+    listen [::]:80;
+}

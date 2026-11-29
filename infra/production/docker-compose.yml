@@ -1,0 +1,76 @@
+# RISE 20 on rise-20.com. The server's own nginx handles HTTPS and forwards
+# to the two ports below, which listen on 127.0.0.1 only. Secrets and mail
+# settings come from .env next to this file (made by setup.sh, mode 600).
+#
+#   docker compose -p rise20 up -d --build
+#
+# No demo data is loaded here. Create the owner's account once with:
+#   docker compose -p rise20 exec api python -m app.bootstrap
+
+name: rise20
+
+services:
+  postgres:
+    image: postgres:18.1
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run setup.sh}
+      RISE20_OWNER_PASSWORD: ${OWNER_PASSWORD:?run setup.sh}
+      RISE20_APP_PASSWORD: ${APP_PASSWORD:?run setup.sh}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ../postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rise20"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+    networks: [internal]
+
+  api:
+    build: ../../apps/api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8322:8000"
+    environment:
+      RISE20_ENVIRONMENT: production
+      RISE20_DATABASE_URL: postgresql+psycopg://rise20_app:${APP_PASSWORD}@postgres:5432/rise20
+      RISE20_MIGRATION_DATABASE_URL: postgresql+psycopg://rise20_owner:${OWNER_PASSWORD}@postgres:5432/rise20
+      RISE20_PUBLIC_ORIGIN: https://rise-20.com
+      RISE20_CONTACT_ENCRYPTION_KEY: ${CONTACT_KEY:?run setup.sh}
+      # Requests reach the API from nginx through Docker's gateway on this network.
+      RISE20_TRUSTED_PROXIES: '["172.30.21.1"]'
+      RISE20_SMTP_HOST: ${SMTP_HOST:?add the Hostinger mail settings to .env}
+      RISE20_SMTP_PORT: ${SMTP_PORT:-587}
+      RISE20_SMTP_STARTTLS: "true"
+      RISE20_SMTP_USERNAME: ${SMTP_USERNAME:?add the Hostinger mail settings to .env}
+      RISE20_SMTP_PASSWORD: ${SMTP_PASSWORD:?add the Hostinger mail settings to .env}
+      RISE20_MAIL_FROM: ${MAIL_FROM:?add the Hostinger mail settings to .env}
+    mem_limit: 384m
+    networks: [internal]
+
+  web:
+    build: ../../apps/web
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:8321:3000"
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    mem_limit: 384m
+    networks: [internal]
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.30.21.0/24
+          gateway: 172.30.21.1
+
+volumes:
+  postgres-data:
