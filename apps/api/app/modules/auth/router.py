@@ -525,18 +525,14 @@ def finish_sign_in(db: Session, user: User, request: Request, response: Response
     return SignedIn(user=me_view(db, user))
 
 
-@router.post(
-    "/otp/request", status_code=202, response_model=Message, operation_id="requestOtp"
-)
+@router.post("/otp/request", status_code=202, response_model=Message, operation_id="requestOtp")
 def request_otp(
     body: OtpRequest, request: Request, db: Db, mailer: MailerDep, tasks: BackgroundTasks
 ) -> Message:
     """Send a one-time login code to the member's email address."""
     s = get_settings()
     ratelimit.enforce(db, f"otp:ip:{_ip(request)}", limit=10, window=timedelta(hours=1))
-    if not ratelimit.hit(
-        db, f"otp:email:{body.email.lower()}", limit=3, window=timedelta(hours=1)
-    ):
+    if not ratelimit.hit(db, f"otp:email:{body.email.lower()}", limit=3, window=timedelta(hours=1)):
         db.commit()
         return Message(message="A login code was sent to your email.")
     user = _by_email(db, body.email)
@@ -558,9 +554,7 @@ def request_otp(
 
 
 @router.post("/otp/verify", response_model=SignedIn, operation_id="verifyOtp")
-def verify_otp(
-    body: OtpVerifyRequest, request: Request, response: Response, db: Db
-) -> SignedIn:
+def verify_otp(body: OtpVerifyRequest, request: Request, response: Response, db: Db) -> SignedIn:
     """Verify a one-time login code and sign in the member."""
     ratelimit.enforce(db, f"otp_verify:ip:{_ip(request)}", limit=10, window=timedelta(minutes=15))
     ratelimit.enforce(

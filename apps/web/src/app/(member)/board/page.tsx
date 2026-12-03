@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Board } from "@/components/board/Board";
+import { ProgressionMeter } from "@/components/board/ProgressionMeter";
 import { ReviewQueue } from "@/components/board/ReviewQueue";
+import { SplitBoardButton } from "@/components/board/SplitBoardButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { buttonSecondary } from "@/components/ui/layout";
 import type { MemberCard } from "@/lib/api/types";
@@ -43,10 +45,13 @@ export default async function BoardPage() {
     if (card) cards[o.index] = card;
   });
   const canReview = (reviews?.items.length ?? 0) > 0;
+  const staff = isStaff(me.role);
   return (
     <>
       <h1 className="sr-only">My Board</h1>
-      <Board board={board} cards={cards} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={isStaff(me.role)} />
+      <Board board={board} cards={cards} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={staff} />
+      <ProgressionMeter seats={board.seats} />
+      {staff ? <SplitBoardButton groupId={board.group.id} /> : null}
       {canReview && reviews ? <ReviewQueue items={reviews.items} /> : null}
     </>
   );

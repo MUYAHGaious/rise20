@@ -31,6 +31,7 @@ from app.db.models import (
     AssignmentProposal,
     ChatChannel,
     ChatMessage,
+    CommunityGroup,
     CommunityLevel,
     GroupPosition,
     GroupReviewer,
@@ -201,7 +202,8 @@ def _user(
     )
     db.add(user)
     db.flush()
-    phone = f"+23769000{phone_suffix:04d}"
+    # 67 prefix: test phones are "69..." (random or fixed 690000xxx), so these never clash.
+    phone = f"+23767000{phone_suffix:04d}"
     db.add(
         UserContact(
             user_id=user.id,
@@ -216,7 +218,12 @@ def _user(
 def seed(db: Session) -> None:
     staff = {u: _user(db, u, n, e, r, 9000 + i) for i, (u, n, e, r) in enumerate(STAFF)}
     admin = staff["admin"]
-    if db.execute(select(ChatChannel)).first() is not None:
+    # Guard on the demo board itself: every board has a chat channel, so a
+    # ChatChannel alone does not mean the demo data is present.
+    if (
+        db.execute(select(CommunityGroup).where(CommunityGroup.name == "GENESIS Board 1")).first()
+        is not None
+    ):
         print("Demo data already present; staff accounts checked.")
         db.commit()
         return

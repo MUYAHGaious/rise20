@@ -13,7 +13,6 @@ from app.db.models import (
     ChatReadState,
     CommunityGroup,
     CommunityLevel,
-    Gift,
     GroupPosition,
     GroupReviewer,
     Notification,
@@ -26,10 +25,7 @@ from app.domain.board import seat
 from app.domain.initials import initials
 from app.errors import ApiError
 from app.modules.board.gifting import (
-    confirm_gift,
-    create_gift,
-    dispute_gift,
-    resolve_gift,
+    maybe_auto_split,
     split_board,
 )
 from app.modules.board.service import (
@@ -54,12 +50,6 @@ from app.schemas.board import (
     ActivityPage,
     BoardView,
     DashboardSummary,
-    GiftCreate,
-    GiftDispute,
-    GiftOut,
-    GiftPage,
-    GiftQuery,
-    GiftResolve,
     GroupMember,
     GroupMemberList,
     Journey,
@@ -460,6 +450,10 @@ def decide_review(
     ).scalar_one_or_none()
     if position is not None:
         position.status = review.status
+        # A confirmed Spark may be the last one the board was waiting for.
+        if review.status == "confirmed":
+            db.flush()
+            maybe_auto_split(db, review.group_id, actor=current.user.id)
     db.add(
         StatusEvent(
             subject_user_id=review.subject_user_id,
@@ -492,115 +486,7 @@ def decide_review(
     return _review_out(db, review)
 
 
-# ---------------------------------------------------------------- gifts (gifting board)
-
-
-def _gift_out(db: Db, g: Gift) -> GiftOut:
-    users = users_by_id(
-        db, {g.giver_user_id, g.recipient_user_id} | ({g.confirmed_by} if g.confirmed_by else set())
-    )
-    group = db.get(CommunityGroup, g.group_id)
-    assert group is not None
-    return GiftOut(
-        id=g.id,
-        group=group_ref(db, group),
-        giver=member_ref(users[g.giver_user_id]),
-        recipient=member_ref(users[g.recipient_user_id]),
-        amount=g.amount,
-        status=g.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
-        created_at=g.created_at,
-        confirmed_at=g.confirmed_at,
-        disputed_at=g.disputed_at,
-        dispute_reason=g.dispute_reason,
-        resolved_at=g.resolved_at,
-        resolution_note=g.resolution_note,
-    )
-
-
-@router.get("/gifts", response_model=GiftPage, operation_id="listGifts", tags=["gifts"])
-def list_gifts(current: Member, db: Db, q: Annotated[GiftQuery, Query()]) -> GiftPage:
-    stmt = select(Gift)
-    if current.user.role not in STAFF:
-        mine = seat_of(db, current.user.id)
-        if mine is None:
-            return GiftPage(items=[], next_cursor=None)
-        stmt = stmt.where(Gift.group_id == mine.group_id)
-    if q.group_id:
-        stmt = stmt.where(Gift.group_id == q.group_id)
-    if q.status:
-        stmt = stmt.where(Gift.status == q.status)
-    after = decode_cursor(q.cursor)
-    if after:
-        stmt = stmt.where(
-            or_(
-                Gift.created_at < after[0],
-                and_(Gift.created_at == after[0], Gift.id < after[1]),
-            )
-        )
-    rows = list(
-        db.execute(
-            stmt.order_by(Gift.created_at.desc(), Gift.id.desc()).limit(q.limit + 1)
-        ).scalars()
-    )
-    more = len(rows) > q.limit
-    rows = rows[: q.limit]
-    return GiftPage(
-        items=[_gift_out(db, g) for g in rows],
-        next_cursor=encode_cursor(rows[-1].created_at, rows[-1].id) if more and rows else None,
-    )
-
-
-@router.post(
-    "/gifts", status_code=201, response_model=GiftOut, operation_id="createGift", tags=["gifts"]
-)
-def create_gift_route(body: GiftCreate, current: Member, db: Db) -> GiftOut:
-    gift = create_gift(
-        db, group_id=body.group_id, giver_user_id=current.user.id, actor=current.user.id
-    )
-    db.commit()
-    db.refresh(gift)
-    return _gift_out(db, gift)
-
-
-@router.post(
-    "/gifts/{gift_id}/confirm",
-    response_model=GiftOut,
-    operation_id="confirmGift",
-    tags=["gifts"],
-)
-def confirm_gift_route(gift_id: uuid.UUID, current: Member, db: Db) -> GiftOut:
-    gift = confirm_gift(db, gift_id, current.user.id)
-    db.commit()
-    db.refresh(gift)
-    return _gift_out(db, gift)
-
-
-@router.post(
-    "/gifts/{gift_id}/dispute",
-    response_model=GiftOut,
-    operation_id="disputeGift",
-    tags=["gifts"],
-)
-def dispute_gift_route(gift_id: uuid.UUID, body: GiftDispute, current: Member, db: Db) -> GiftOut:
-    gift = dispute_gift(db, gift_id, reason=body.reason, actor=current.user.id)
-    db.commit()
-    db.refresh(gift)
-    return _gift_out(db, gift)
-
-
-@router.post(
-    "/gifts/{gift_id}/resolve",
-    response_model=GiftOut,
-    operation_id="resolveGift",
-    tags=["gifts"],
-)
-def resolve_gift_route(gift_id: uuid.UUID, body: GiftResolve, current: Member, db: Db) -> GiftOut:
-    if current.user.role not in STAFF:
-        raise ApiError(403, "This needs a moderator or administrator.")
-    gift = resolve_gift(db, gift_id, note=body.note, actor=current.user.id)
-    db.commit()
-    db.refresh(gift)
-    return _gift_out(db, gift)
+# ---------------------------------------------------------------- board split (PRD §10, §24)
 
 
 @router.post(
