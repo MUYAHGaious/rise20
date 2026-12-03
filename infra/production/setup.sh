@@ -21,6 +21,7 @@ APP_PASSWORD=$(rand)
 CONTACT_KEY=$(head -c 32 /dev/urandom | base64 | tr -d '\n')
 
 # Hostinger mail. Fill these in, e.g. with: nano .env
+# Put the password in single quotes, or Docker rewrites any $ inside it.
 SMTP_HOST=smtp.hostinger.com
 SMTP_PORT=587
 SMTP_USERNAME=

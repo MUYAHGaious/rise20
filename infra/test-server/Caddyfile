@@ -8,7 +8,7 @@
 	default_sni {$PUBLIC_IP}
 }
 
-https://{$PUBLIC_IP}:{$PUBLIC_PORT} {
+https://{$PUBLIC_IP}:{$PUBLIC_PORT}, https://rise-20.com:{$PUBLIC_PORT}, https://www.rise-20.com:{$PUBLIC_PORT} {
 	tls internal
 
 	encode zstd gzip
