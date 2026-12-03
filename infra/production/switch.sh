@@ -23,7 +23,26 @@ if grep -q '127.0.0.1:8322' "$SITE_CONF"; then
   echo "nginx already points at production. Nothing to do."
   exit 0
 fi
-[ "$REHEARSE" = 1 ] || sudo -v
+# Reload through systemd when it runs nginx. If nginx was started by hand,
+# signal that master process directly.
+nginx_master() { ps -eo pid=,ppid=,args= | awk '$2 == 1 && /nginx: master/ {print $1}'; }
+reload_nginx() {
+  sudo nginx -t -q || return 1
+  if systemctl is-active --quiet nginx; then
+    sudo systemctl reload nginx
+  else
+    local pid
+    pid=$(nginx_master)
+    [ "$(echo "$pid" | wc -w)" = 1 ] || { echo "Cannot tell which nginx to reload."; return 1; }
+    sudo kill -HUP "$pid"
+  fi
+}
+
+if [ "$REHEARSE" = 0 ]; then
+  sudo -v
+  systemctl is-active --quiet nginx || [ "$(nginx_master | wc -w)" = 1 ] ||
+    { echo "No single running nginx found. Nothing changed."; exit 1; }
+fi
 
 umask 077
 mkdir -p "$BACKUP"
@@ -45,14 +64,15 @@ nginx_changed=0
 undo() {
   status=$?
   trap - EXIT
+  set +e # every restore step must run, even if an earlier one fails
   if [ "$status" != 0 ]; then
     echo "!! Failed. Putting the old setup back."
+    "${PROD[@]}" stop api web
+    [ "$paused" = 0 ] || "${TEST[@]}" start api web
     if [ "$nginx_changed" = 1 ]; then
       sudo cp "$BACKUP/rise-20.com.nginx" "$SITE_CONF"
-      sudo nginx -t && sudo systemctl reload nginx
+      reload_nginx || echo "!! nginx was not reloaded. Its config file has been restored."
     fi
-    "${PROD[@]}" stop api web || true
-    [ "$paused" = 0 ] || "${TEST[@]}" start api web
   fi
   exit "$status"
 }
@@ -91,8 +111,7 @@ fi
 echo "==> Pointing nginx at production"
 nginx_changed=1
 sudo cp infra/production/rise-20.com.nginx "$SITE_CONF"
-sudo nginx -t
-sudo systemctl reload nginx
+reload_nginx
 for path in / /api/v1/health; do
   curl -fsS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null \
     --resolve rise-20.com:443:127.0.0.1 "https://rise-20.com$path"
