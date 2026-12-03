@@ -39,7 +39,8 @@ function Field({
         {aside}
       </div>
       <div className="relative">
-        <input id={id} name={name} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={inputClass} type={resolvedType} {...input} />
+        {/* type goes after the spread: input.type still holds "password" and would overwrite it. */}
+        <input id={id} name={name} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={inputClass} {...input} type={resolvedType} />
         {isPassword && toggleable && (
           <button
             type="button"
