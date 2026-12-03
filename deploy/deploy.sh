@@ -46,16 +46,16 @@ echo "    Containers rebuilt"
 REMOTE
 
 echo "==> Checking the live site"
-sleep 5
+sleep 15
 failed=0
-for path in / /api/health; do
+for path in / /api/v1/health; do
   code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$SITE$path" || true)
   echo "    $code  $SITE$path"
   [ "$code" = "200" ] || failed=1
 done
 if [ "$failed" = "1" ]; then
   echo "The app is deployed, but a page did not return 200."
-  echo "Check: ssh $SERVER 'docker compose -p rise20 logs --tail 50'"
+  echo "Check: ssh $SERVER 'cd ~/rise20 && docker compose -f infra/production/docker-compose.yml -p rise20 logs --tail 50'"
   echo "If this is the first deploy, finish the one-time setup in deploy/README.md."
   exit 1
 fi

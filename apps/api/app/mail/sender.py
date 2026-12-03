@@ -14,20 +14,29 @@ class Email:
     to: str
     subject: str
     text: str
+    html: str | None = None
 
 
 class Mailer(Protocol):
     def send(self, email: Email) -> None: ...
 
 
+def build_message(email: Email, sender: str) -> EmailMessage:
+    """Plain text first, then the designed HTML version when there is one."""
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = email.to
+    msg["Subject"] = email.subject
+    msg.set_content(email.text)
+    if email.html is not None:
+        msg.add_alternative(email.html, subtype="html")
+    return msg
+
+
 class SmtpMailer:
     def send(self, email: Email) -> None:
         s = get_settings()
-        msg = EmailMessage()
-        msg["From"] = s.mail_from
-        msg["To"] = email.to
-        msg["Subject"] = email.subject
-        msg.set_content(email.text)
+        msg = build_message(email, s.mail_from)
         with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as smtp:
             if s.smtp_starttls:
                 smtp.starttls()
