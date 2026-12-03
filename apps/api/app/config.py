@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     verification_hours: int = 24
     reset_minutes: int = 30
     invitation_hours: int = 6
+    demo_mode: bool = False
+    """Test servers only: shows the fictional demo accounts on the sign-in page and lets visitors
+    sign in to them with one tap. Never enable where real members exist."""
     trusted_proxies: list[str] = ["127.0.0.1", "::1"]
     """Peers allowed to set X-Forwarded-For (Caddy). Requests from anyone else use their own address."""
 

@@ -45,6 +45,19 @@ class LoginRequest(RequestModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class OtpRequest(RequestModel):
+    """Request a one-time login code sent to the member's email."""
+
+    email: Email
+
+
+class OtpVerifyRequest(RequestModel):
+    """Verify a one-time login code to sign in without a password."""
+
+    email: Email
+    code: str = Field(min_length=6, max_length=6, description="Six-digit code from the email.")
+
+
 class ResetPasswordRequest(RequestModel):
     token: Token
     new_password: Password

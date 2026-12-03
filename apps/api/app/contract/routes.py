@@ -15,6 +15,7 @@ from app.schemas import auth as au
 from app.schemas import board as b
 from app.schemas import chat as c
 from app.schemas import community as co
+from app.schemas import demo as dm
 from app.schemas import profile as p
 from app.schemas.common import CursorQuery, Health, Message
 
@@ -67,6 +68,27 @@ ROUTES: tuple[RouteSpec, ...] = (
         "public",
         Health,
         description='Returns `{"status": "ok"}` when the API is up.',
+    ),
+    _r(
+        "get",
+        "/demo",
+        "getDemo",
+        "system",
+        "Demo mode: whether it is on, and the fictional accounts to try",
+        "public",
+        dm.DemoInfo,
+        description="Off everywhere except test servers. When off, `enabled` is false and the list is empty.",
+    ),
+    _r(
+        "post",
+        "/demo/sign-in",
+        "demoSignIn",
+        "system",
+        "Demo mode: sign in to a fictional demo account without a password",
+        "public",
+        au.SignedIn,
+        request=dm.DemoSignIn,
+        errors=(403, 404, 422, 429),
     ),
     _r(
         "get",
@@ -146,6 +168,31 @@ ROUTES: tuple[RouteSpec, ...] = (
         request=au.LoginRequest,
         errors=(401, 429),
         description="Sets the `__Host-rise20_session` cookie. Wrong details give one generic 401.",
+    ),
+    _r(
+        "post",
+        "/auth/otp/request",
+        "requestOtp",
+        "auth",
+        "Request a one-time login code",
+        "public",
+        Message,
+        request=au.OtpRequest,
+        status=202,
+        errors=(429,),
+        description="Sends a 6-digit code to the member's email. Same answer whether or not the email exists.",
+    ),
+    _r(
+        "post",
+        "/auth/otp/verify",
+        "verifyOtp",
+        "auth",
+        "Verify a one-time login code and sign in",
+        "public",
+        au.SignedIn,
+        request=au.OtpVerifyRequest,
+        errors=(401, 429),
+        description="Sets the `__Host-rise20_session` cookie on success.",
     ),
     _r(
         "post",
@@ -390,6 +437,72 @@ ROUTES: tuple[RouteSpec, ...] = (
             "Shows only what the viewer may see. Phone, WhatsApp and email appear only if the "
             "member shared them with this viewer (PRD §7.2)."
         ),
+    ),
+    # ------------------------------------------------------------ gifts (gifting board)
+    _r(
+        "get",
+        "/gifts",
+        "listGifts",
+        "gifts",
+        "Gifts on my board (or all, for staff)",
+        "member",
+        b.GiftPage,
+        query=b.GiftQuery,
+        errors=(401,),
+    ),
+    _r(
+        "post",
+        "/gifts",
+        "createGift",
+        "gifts",
+        "Record a Spark's gift to the Legend",
+        "member",
+        b.GiftOut,
+        request=b.GiftCreate,
+        status=201,
+        errors=(401, 403, 404, 409, 422),
+    ),
+    _r(
+        "post",
+        "/gifts/{gift_id}/confirm",
+        "confirmGift",
+        "gifts",
+        "Legend confirms receipt of a gift",
+        "member",
+        b.GiftOut,
+        errors=(401, 403, 404, 409),
+    ),
+    _r(
+        "post",
+        "/gifts/{gift_id}/dispute",
+        "disputeGift",
+        "gifts",
+        "Dispute a gift",
+        "member",
+        b.GiftOut,
+        request=b.GiftDispute,
+        errors=(401, 403, 404, 409, 422),
+    ),
+    _r(
+        "post",
+        "/gifts/{gift_id}/resolve",
+        "resolveGift",
+        "gifts",
+        "Resolve a gift dispute",
+        "moderator",
+        b.GiftOut,
+        request=b.GiftResolve,
+        errors=(401, 403, 404, 409, 422),
+    ),
+    _r(
+        "post",
+        "/groups/{group_id}/split",
+        "splitBoard",
+        "groups",
+        "Split a full board into two successor boards",
+        "moderator",
+        b.BoardView,
+        errors=(401, 403, 404, 409),
     ),
     # ------------------------------------------------------------ status reviews (PRD §8)
     _r(

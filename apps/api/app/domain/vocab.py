@@ -29,6 +29,8 @@ EmailStatus = Literal["queued", "sent", "failed"]
 SupportCategory = Literal["account", "technical", "privacy", "other"]
 SupportStatus = Literal["open", "in_progress", "resolved"]
 ClosureStatus = Literal["pending", "completed", "rejected"]
+GiftStatus = Literal["pending", "confirmed", "disputed", "resolved"]
+"""A gift's lifecycle: awaiting the Legend's confirmation, confirmed, disputed, or resolved."""
 
 ACCOUNT_STATUSES: Final = get_args(AccountStatus)
 STAFF_ROLES: Final = get_args(StaffRole)
@@ -50,6 +52,7 @@ EMAIL_STATUSES: Final = get_args(EmailStatus)
 SUPPORT_CATEGORIES: Final = get_args(SupportCategory)
 SUPPORT_STATUSES: Final = get_args(SupportStatus)
 CLOSURE_STATUSES: Final = get_args(ClosureStatus)
+GIFT_STATUSES: Final = get_args(GiftStatus)
 
 LEVELS: Final = ("GENESIS", "IGNITE", "ASCEND", "SUMMIT", "APEX")
 REVIEW_TYPES: Final = (

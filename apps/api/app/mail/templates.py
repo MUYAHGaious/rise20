@@ -33,6 +33,20 @@ def already_registered(to: str, link: str) -> Email:
     )
 
 
+def otp_login(to: str, code: str, minutes: int) -> Email:
+    return Email(
+        to=to,
+        subject="Your RISE 20 login code",
+        text=(
+            "Hello,\n\n"
+            f"Your RISE 20 login code is: {code}\n\n"
+            f"Enter this code on the sign-in page to log in. "
+            f"It expires in {minutes} minutes.\n\n"
+            "If you didn't request this code, you can ignore this email.\n"
+        ),
+    )
+
+
 def reset_password(to: str, name: str, link: str, minutes: int) -> Email:
     return Email(
         to=to,

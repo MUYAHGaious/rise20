@@ -1236,6 +1236,8 @@ EDITABLE: Final[dict[str, type]] = {
     "invitations.expiry_hours": int,
     "registration.invitation_only": bool,
     "registration.one_account_per_device": bool,
+    "timers.gift_payment_hours": int,
+    "timers.advancement_hours": int,
 }
 
 

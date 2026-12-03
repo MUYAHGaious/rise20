@@ -24,6 +24,7 @@ tags:
 - name: chat
 - name: community
 - name: dashboard
+- name: gifts
 - name: groups
 - name: invitations
 - name: members
@@ -51,6 +52,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /api/v1/demo:
+    get:
+      operationId: getDemo
+      tags:
+      - system
+      summary: 'Demo mode: whether it is on, and the fictional accounts to try'
+      description: 'Off everywhere except test servers. When off, `enabled` is false and the list is empty.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoInfo'
+  /api/v1/demo/sign-in:
+    post:
+      operationId: demoSignIn
+      tags:
+      - system
+      summary: 'Demo mode: sign in to a fictional demo account without a password'
+      description: '**Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemoSignIn'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id003
+                $ref: '#/components/schemas/SignedIn'
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: &id001
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
   /api/v1/config/labels:
     get:
       operationId: getLabels
@@ -92,8 +153,7 @@ paths:
           description: Not signed in
           content:
             application/json:
-              schema: &id001
-                $ref: '#/components/schemas/ErrorBody'
+              schema: *id001
         '403':
           description: Signed in, but not allowed to do this
           content:
@@ -176,7 +236,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: &id003
+            schema: &id004
               $ref: '#/components/schemas/EmailOnlyRequest'
       responses:
         '202':
@@ -211,8 +271,69 @@ paths:
           description: Success
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/SignedIn'
+              schema: *id003
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/otp/request:
+    post:
+      operationId: requestOtp
+      tags:
+      - auth
+      summary: Request a one-time login code
+      description: 'Sends a 6-digit code to the member''s email. Same answer whether or not the email
+        exists.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequest'
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema: *id002
+        '429':
+          description: Too many attempts; try again later
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      tags:
+      - auth
+      summary: Verify a one-time login code and sign in
+      description: 'Sets the `__Host-rise20_session` cookie on success.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id003
         '401':
           description: Not signed in
           content:
@@ -256,7 +377,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: *id003
+            schema: *id004
       responses:
         '202':
           description: Success
@@ -435,7 +556,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id004
+              schema: &id005
                 $ref: '#/components/schemas/Me'
         '401':
           description: Not signed in
@@ -462,7 +583,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id004
+              schema: *id005
         '401':
           description: Not signed in
           content:
@@ -488,7 +609,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id005
+              schema: &id006
                 $ref: '#/components/schemas/PrivacySettings'
         '401':
           description: Not signed in
@@ -515,7 +636,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id005
+              schema: *id006
         '401':
           description: Not signed in
           content:
@@ -563,7 +684,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id006
+              schema: &id007
                 $ref: '#/components/schemas/NotificationPreferences'
         '401':
           description: Not signed in
@@ -590,7 +711,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id006
+              schema: *id007
         '401':
           description: Not signed in
           content:
@@ -735,7 +856,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id007
+              schema: &id008
                 $ref: '#/components/schemas/BoardView'
         '401':
           description: Not signed in
@@ -769,7 +890,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id007
+              schema: *id008
         '401':
           description: Not signed in
           content:
@@ -906,6 +1027,313 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/gifts:
+    get:
+      operationId: listGifts
+      tags:
+      - gifts
+      summary: Gifts on my board (or all, for staff)
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Group Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - pending
+            - confirmed
+            - disputed
+            - resolved
+            type: string
+          - type: 'null'
+          default: null
+          title: Status
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          default: null
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GiftPage'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+    post:
+      operationId: createGift
+      tags:
+      - gifts
+      summary: Record a Spark's gift to the Legend
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiftCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id009
+                $ref: '#/components/schemas/GiftOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/gifts/{gift_id}/confirm:
+    post:
+      operationId: confirmGift
+      tags:
+      - gifts
+      summary: Legend confirms receipt of a gift
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: gift_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id009
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/gifts/{gift_id}/dispute:
+    post:
+      operationId: disputeGift
+      tags:
+      - gifts
+      summary: Dispute a gift
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: gift_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiftDispute'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id009
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/gifts/{gift_id}/resolve:
+    post:
+      operationId: resolveGift
+      tags:
+      - gifts
+      summary: Resolve a gift dispute
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: gift_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiftResolve'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id009
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/groups/{group_id}/split:
+    post:
+      operationId: splitBoard
+      tags:
+      - groups
+      summary: Split a full board into two successor boards
+      description: '**Access:** Moderators and administrators.'
+      x-rise20-access: moderator
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id008
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
   /api/v1/review-types:
     get:
       operationId: listReviewTypes
@@ -1018,7 +1446,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id008
+              schema: &id010
                 $ref: '#/components/schemas/StatusReviewOut'
         '401':
           description: Not signed in
@@ -1076,7 +1504,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id008
+              schema: *id010
         '401':
           description: Not signed in
           content:
@@ -1362,7 +1790,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id009
+              schema: &id011
                 $ref: '#/components/schemas/MessageOut'
         '401':
           description: Not signed in
@@ -1503,7 +1931,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id009
+              schema: *id011
         '401':
           description: Not signed in
           content:
@@ -1591,7 +2019,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id010
+              schema: &id012
                 $ref: '#/components/schemas/ReportOut'
         '401':
           description: Not signed in
@@ -1719,7 +2147,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id010
+              schema: *id012
         '401':
           description: Not signed in
           content:
@@ -2116,7 +2544,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id011
+              schema: &id013
                 $ref: '#/components/schemas/AdminMemberDetail'
         '401':
           description: Not signed in
@@ -2161,7 +2589,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id011
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2210,7 +2638,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id011
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2259,7 +2687,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id011
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2301,14 +2729,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: &id012
+            schema: &id014
               $ref: '#/components/schemas/RevokeRequest'
       responses:
         '200':
           description: Success
           content:
             application/json:
-              schema: *id011
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2350,13 +2778,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: *id012
+            schema: *id014
       responses:
         '200':
           description: Success
           content:
             application/json:
-              schema: *id011
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -2424,7 +2852,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id013
+              schema: &id015
                 $ref: '#/components/schemas/AdminGroupDetail'
         '401':
           description: Not signed in
@@ -2468,7 +2896,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id013
+              schema: *id015
         '401':
           description: Not signed in
           content:
@@ -2511,7 +2939,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id013
+              schema: *id015
         '401':
           description: Not signed in
           content:
@@ -2560,7 +2988,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id013
+              schema: *id015
         '401':
           description: Not signed in
           content:
@@ -2609,7 +3037,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id013
+              schema: *id015
         '401':
           description: Not signed in
           content:
@@ -2724,7 +3152,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id014
+              schema: &id016
                 $ref: '#/components/schemas/ProposalOut'
         '401':
           description: Not signed in
@@ -2779,7 +3207,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id014
+              schema: *id016
         '401':
           description: Not signed in
           content:
@@ -2827,7 +3255,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id014
+              schema: *id016
         '401':
           description: Not signed in
           content:
@@ -3231,7 +3659,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: *id012
+            schema: *id014
       responses:
         '200':
           description: Success
@@ -3516,7 +3944,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id015
+              schema: &id017
                 $ref: '#/components/schemas/ReviewType'
         '401':
           description: Not signed in
@@ -3565,7 +3993,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: *id015
+              schema: *id017
         '401':
           description: Not signed in
           content:
@@ -4994,6 +5422,42 @@ components:
       - counts
       title: DeliveryCounts
       type: object
+    DemoAccount:
+      properties:
+        email:
+          title: Email
+          type: string
+        display_name:
+          title: Display Name
+          type: string
+        role:
+          title: Role
+          type: string
+        description:
+          title: Description
+          type: string
+      required:
+      - email
+      - display_name
+      - role
+      - description
+      title: DemoAccount
+      type: object
+    DemoInfo:
+      properties:
+        enabled:
+          title: Enabled
+          type: boolean
+        accounts:
+          items:
+            $ref: '#/components/schemas/DemoAccount'
+          title: Accounts
+          type: array
+      required:
+      - enabled
+      - accounts
+      title: DemoInfo
+      type: object
     DemoSeat:
       properties:
         index:
@@ -5016,6 +5480,18 @@ components:
       - branch
       - label
       title: DemoSeat
+      type: object
+    DemoSignIn:
+      additionalProperties: false
+      properties:
+        email:
+          maxLength: 254
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+          type: string
+      required:
+      - email
+      title: DemoSignIn
       type: object
     DirectoryEntry:
       description: Only members who opted in to the directory appear (PRD §5).
@@ -5134,6 +5610,132 @@ components:
       - field
       - message
       title: FieldError
+      type: object
+    GiftCreate:
+      additionalProperties: false
+      properties:
+        group_id:
+          format: uuid
+          title: Group Id
+          type: string
+      required:
+      - group_id
+      title: GiftCreate
+      type: object
+    GiftDispute:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Why the gift is disputed.
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - reason
+      title: GiftDispute
+      type: object
+    GiftOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        group:
+          $ref: '#/components/schemas/GroupRef'
+        giver:
+          $ref: '#/components/schemas/MemberRef'
+        recipient:
+          $ref: '#/components/schemas/MemberRef'
+        amount:
+          description: Amount in cents.
+          minimum: 1
+          title: Amount
+          type: integer
+        status:
+          enum:
+          - pending
+          - confirmed
+          - disputed
+          - resolved
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        confirmed_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Confirmed At
+        disputed_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Disputed At
+        dispute_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dispute Reason
+        resolved_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Resolved At
+        resolution_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resolution Note
+      required:
+      - id
+      - group
+      - giver
+      - recipient
+      - amount
+      - status
+      - created_at
+      - confirmed_at
+      - disputed_at
+      - dispute_reason
+      - resolved_at
+      - resolution_note
+      title: GiftOut
+      type: object
+    GiftPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/GiftOut'
+          title: Items
+          type: array
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      required:
+      - items
+      - next_cursor
+      title: GiftPage
+      type: object
+    GiftResolve:
+      additionalProperties: false
+      properties:
+        note:
+          description: How the dispute was resolved.
+          maxLength: 500
+          minLength: 3
+          title: Note
+          type: string
+      required:
+      - note
+      title: GiftResolve
       type: object
     GroupCounts:
       properties:
@@ -6101,6 +6703,39 @@ components:
       required:
       - items
       title: NotificationPreferences
+      type: object
+    OtpRequest:
+      additionalProperties: false
+      description: Request a one-time login code sent to the member's email.
+      properties:
+        email:
+          maxLength: 254
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+          type: string
+      required:
+      - email
+      title: OtpRequest
+      type: object
+    OtpVerifyRequest:
+      additionalProperties: false
+      description: Verify a one-time login code to sign in without a password.
+      properties:
+        email:
+          maxLength: 254
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+          type: string
+        code:
+          description: Six-digit code from the email.
+          maxLength: 6
+          minLength: 6
+          title: Code
+          type: string
+      required:
+      - email
+      - code
+      title: OtpVerifyRequest
       type: object
     PositionList:
       properties:

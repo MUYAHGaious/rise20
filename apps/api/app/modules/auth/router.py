@@ -5,6 +5,7 @@ either way: same status, same message, and the same password-hashing work.
 """
 
 import ipaddress
+import secrets
 import uuid
 from datetime import timedelta
 from typing import Annotated
@@ -20,6 +21,7 @@ from app.db.models import (
     AppConfig,
     AuthToken,
     Invitation,
+    OtpCode,
     ProfilePrivacy,
     SignupDevice,
     User,
@@ -35,6 +37,8 @@ from app.schemas.auth import (
     ChangePasswordRequest,
     EmailOnlyRequest,
     LoginRequest,
+    OtpRequest,
+    OtpVerifyRequest,
     RegisterRequest,
     ResetPasswordRequest,
     SessionItem,
@@ -117,6 +121,11 @@ def _by_email(db: Db, email: str) -> User | None:
     return db.execute(
         select(User).where(func.lower(User.email) == email.lower())
     ).scalar_one_or_none()
+
+
+def _generate_otp() -> str:
+    """Generate a 6-digit one-time login code."""
+    return f"{secrets.randbelow(10**6):06d}"
 
 
 DEVICE_COOKIE = "__Host-rise20_device"
@@ -470,6 +479,14 @@ def login(body: LoginRequest, request: Request, response: Response, db: Db) -> S
         raise ApiError(
             401, "That email or username and password don't match.", code="invalid_credentials"
         )
+    if needs_rehash(user.password_hash) and user.account_status == "active":
+        user.password_hash = hash_password(body.password)
+    return finish_sign_in(db, user, request, response)
+
+
+def finish_sign_in(db: Session, user: User, request: Request, response: Response) -> SignedIn:
+    """Status checks, the session cookie and the new-device alert, after the caller has proved
+    who they are (by password, or by picking a fictional account in demo mode)."""
     if user.account_status == "pending_verification":
         raise ApiError(
             403,
@@ -480,8 +497,6 @@ def login(body: LoginRequest, request: Request, response: Response, db: Db) -> S
         raise ApiError(
             403, "This account can't sign in. Contact support for help.", code="account_unavailable"
         )
-    if needs_rehash(user.password_hash):
-        user.password_hash = hash_password(body.password)
 
     # Recognise the browser, as large providers do: a long-lived random marker. A sign-in from
     # a browser this member has never used before triggers a security alert (PRD §14).
@@ -508,6 +523,77 @@ def login(body: LoginRequest, request: Request, response: Response, db: Db) -> S
     db.commit()
     _set_device(response, marker)
     return SignedIn(user=me_view(db, user))
+
+
+@router.post(
+    "/otp/request", status_code=202, response_model=Message, operation_id="requestOtp"
+)
+def request_otp(
+    body: OtpRequest, request: Request, db: Db, mailer: MailerDep, tasks: BackgroundTasks
+) -> Message:
+    """Send a one-time login code to the member's email address."""
+    s = get_settings()
+    ratelimit.enforce(db, f"otp:ip:{_ip(request)}", limit=10, window=timedelta(hours=1))
+    if not ratelimit.hit(
+        db, f"otp:email:{body.email.lower()}", limit=3, window=timedelta(hours=1)
+    ):
+        db.commit()
+        return Message(message="A login code was sent to your email.")
+    user = _by_email(db, body.email)
+    if user is not None and user.account_status not in ("closed", "suspended"):
+        code = _generate_otp()
+        db.add(
+            OtpCode(
+                user_id=user.id,
+                code_hash=hash_token(code),
+                expires_at=now() + timedelta(minutes=s.reset_minutes),
+            )
+        )
+        tasks.add_task(
+            mailer.send,
+            templates.otp_login(user.email, code, s.reset_minutes),
+        )
+    db.commit()
+    return Message(message="A login code was sent to your email.")
+
+
+@router.post("/otp/verify", response_model=SignedIn, operation_id="verifyOtp")
+def verify_otp(
+    body: OtpVerifyRequest, request: Request, response: Response, db: Db
+) -> SignedIn:
+    """Verify a one-time login code and sign in the member."""
+    ratelimit.enforce(db, f"otp_verify:ip:{_ip(request)}", limit=10, window=timedelta(minutes=15))
+    ratelimit.enforce(
+        db, f"otp_verify:email:{body.email.lower()}", limit=5, window=timedelta(minutes=15)
+    )
+
+    user = _by_email(db, body.email)
+    if user is None:
+        db.commit()
+        raise ApiError(401, "Invalid login code.", code="invalid_otp")
+
+    # Find a valid OTP code for this user
+    stmt = (
+        select(OtpCode)
+        .where(
+            OtpCode.user_id == user.id,
+            OtpCode.code_hash == hash_token(body.code),
+            OtpCode.used_at.is_(None),
+            OtpCode.expires_at > now(),
+        )
+        .order_by(OtpCode.created_at.desc())
+        .limit(1)
+    )
+    otp = db.execute(stmt).scalar_one_or_none()
+    if otp is None:
+        db.commit()
+        raise ApiError(401, "Invalid login code.", code="invalid_otp")
+
+    # Mark the code as used
+    otp.used_at = now()
+    db.commit()
+
+    return finish_sign_in(db, user, request, response)
 
 
 @router.post("/logout", status_code=204, operation_id="logout")

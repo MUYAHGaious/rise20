@@ -78,6 +78,18 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "Your invitation was used",
         "Someone joined RISE 20 with one of your links.",
     ),
+    "gift.pending": (
+        "A gift is waiting",
+        "A Spark on {board} sent you a gift. Confirm it when the money arrives.",
+    ),
+    "gift.confirmed": (
+        "Your gift was confirmed",
+        "The Legend on {board} confirmed your gift.",
+    ),
+    "board.completed": (
+        "Your board is complete",
+        "{board} is full and has been split into two new boards.",
+    ),
 }
 
 

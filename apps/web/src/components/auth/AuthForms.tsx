@@ -15,6 +15,7 @@ function Field({
   error,
   hint,
   aside,
+  toggleable,
   ...input
 }: {
   name: string;
@@ -22,9 +23,13 @@ function Field({
   error?: string;
   hint?: string;
   aside?: ReactNode;
+  toggleable?: boolean;
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
   const describedBy = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(" ") || undefined;
+  const [show, setShow] = useState(false);
+  const isPassword = input.type === "password";
+  const resolvedType = isPassword && toggleable ? (show ? "text" : "password") : input.type;
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
@@ -33,7 +38,30 @@ function Field({
         </label>
         {aside}
       </div>
-      <input id={id} name={name} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={inputClass} {...input} />
+      <div className="relative">
+        <input id={id} name={name} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={inputClass} type={resolvedType} {...input} />
+        {isPassword && toggleable && (
+          <button
+            type="button"
+            onClick={() => setShow((s) => !s)}
+            aria-label={show ? "Hide password" : "Show password"}
+            className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-foreground"
+          >
+            {show ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.7 18.7 0 0 1-2.16 3.19" />
+                <line x1={1} y1={1} x2={23} y2={23} />
+              </svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx={12} cy={12} r={3} />
+              </svg>
+            )}
+          </button>
+        )}
+      </div>
       {error ? (
         <p id={`${id}-error`} className="mt-1.5 text-sm font-medium text-declined-text">
           {error}
@@ -127,6 +155,7 @@ export function SignInForm({ notice }: { notice?: string }) {
         type="password"
         autoComplete="current-password"
         error={errors.password}
+        toggleable
         aside={
           <Link href="/forgot-password" className="text-sm font-medium text-accent underline-offset-4 hover:underline">
             Forgot password?
@@ -212,7 +241,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       className="grid gap-4"
     >
       <ErrorSummary errors={errors} message={message} />
-      <Field name="password" label="New password" type="password" autoComplete="new-password" error={errors.password} hint="At least 12 characters. A short phrase is easy to remember." />
+      <Field name="password" label="New password" type="password" autoComplete="new-password" error={errors.password} toggleable hint="At least 12 characters. A short phrase is easy to remember." />
       <Field name="again" label="Repeat new password" type="password" autoComplete="new-password" error={errors.again} />
       <button type="submit" className={buttonPrimary}>
         Change password
@@ -343,7 +372,7 @@ export function RegisterForm({ token }: { token: string }) {
         error={errors.phone}
         hint="One account per phone number. Hidden from other members unless you share it."
       />
-      <Field name="password" label="Password" type="password" autoComplete="new-password" error={errors.password} hint="At least 12 characters. A short phrase is easy to remember." />
+      <Field name="password" label="Password" type="password" autoComplete="new-password" error={errors.password} toggleable hint="At least 12 characters. A short phrase is easy to remember." />
       <p className="text-sm text-muted">Only one account can be created per device and per phone number.</p>
       <button type="submit" disabled={busy} className={buttonPrimary}>
         {busy ? "Creating your account…" : "Create account"}

@@ -178,6 +178,19 @@ class AuthToken(Base):
     created_at: Mapped[CreatedAt]
 
 
+class OtpCode(Base):
+    """One-time login codes (hashed, expiring)."""
+
+    __tablename__ = "otp_code"
+
+    id: Mapped[UUIDPk]
+    user_id: Mapped[uuid.UUID] = _user_fk(cascade=True)
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[Timestamp | None]
+    created_at: Mapped[CreatedAt]
+
+
 class RateLimit(Base):
     """Fixed-window counters for login, reset, invitation, chat and report limits."""
 
@@ -335,6 +348,41 @@ class StatusEvent(Base):
     actor_user_id: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
     reason: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[CreatedAt]
+
+
+class Gift(Base):
+    """A gift from a Spark to the Legend of their board (gifting-board brief §7).
+
+    The Legend confirms the gift when the money arrives; a confirmation therefore means
+    "I received this amount from this person". Disputes are recorded and resolved by
+    an administrator. Amounts are stored as integer cents.
+    """
+
+    __tablename__ = "gift"
+    __table_args__ = (
+        one_of("status", vocab.GIFT_STATUSES),
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("giver_user_id <> recipient_user_id", name="not_self"),
+        Index("ix_gift_group_status", "group_id", "status"),
+    )
+
+    id: Mapped[UUIDPk]
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("community_group.id", ondelete="CASCADE"), index=True
+    )
+    giver_user_id: Mapped[uuid.UUID] = _user_fk()
+    recipient_user_id: Mapped[uuid.UUID] = _user_fk()
+    amount: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(10), server_default="pending")
+    created_at: Mapped[CreatedAt]
+    confirmed_at: Mapped[Timestamp | None]
+    confirmed_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    disputed_at: Mapped[Timestamp | None]
+    disputed_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    dispute_reason: Mapped[str | None] = mapped_column(String(1000))
+    resolved_at: Mapped[Timestamp | None]
+    resolved_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(String(1000))
 
 
 class AssignmentProposal(Base):

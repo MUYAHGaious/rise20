@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.domain.board import Branch, Role
-from app.domain.vocab import AccountStatus, ReviewStatus, SeatStatus
+from app.domain.vocab import AccountStatus, GiftStatus, ReviewStatus, SeatStatus
 from app.schemas.common import (
     GroupRef,
     Initials,
@@ -182,5 +182,47 @@ class StatusReviewPage(ResponseModel):
 class StatusReviewQuery(RequestModel):
     status: ReviewStatus | None = None
     group_id: uuid.UUID | None = None
+    cursor: str | None = Field(default=None, max_length=200)
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+# ---------------------------------------------------------------- gifts
+
+
+class GiftOut(ResponseModel):
+    id: uuid.UUID
+    group: GroupRef
+    giver: MemberRef
+    recipient: MemberRef
+    amount: int = Field(ge=1, description="Amount in cents.")
+    status: GiftStatus
+    created_at: datetime
+    confirmed_at: datetime | None
+    disputed_at: datetime | None
+    dispute_reason: str | None
+    resolved_at: datetime | None
+    resolution_note: str | None
+
+
+class GiftCreate(RequestModel):
+    group_id: uuid.UUID
+
+
+class GiftDispute(RequestModel):
+    reason: Reason = Field(description="Why the gift is disputed.")
+
+
+class GiftResolve(RequestModel):
+    note: Reason = Field(description="How the dispute was resolved.")
+
+
+class GiftPage(ResponseModel):
+    items: list[GiftOut]
+    next_cursor: str | None
+
+
+class GiftQuery(RequestModel):
+    group_id: uuid.UUID | None = None
+    status: GiftStatus | None = None
     cursor: str | None = Field(default=None, max_length=200)
     limit: int = Field(default=20, ge=1, le=100)
