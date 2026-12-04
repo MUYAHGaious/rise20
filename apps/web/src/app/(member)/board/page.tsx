@@ -28,7 +28,7 @@ export default async function BoardPage() {
         <EmptyState
           emblem="genesis"
           title="You’re not on a board yet"
-          text="The RISE 20 team places members on boards. You’ll get a notification as soon as you have a position."
+          text="Members invited by someone already on a board join it automatically. The RISE 20 team places everyone else. You’ll get a notification as soon as you have a position."
           action={
             <Link href="/support" className={buttonSecondary}>
               Contact support

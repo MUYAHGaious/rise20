@@ -31,6 +31,7 @@ from app.db.models import (
 from app.errors import ApiError
 from app.mail import templates
 from app.mail.sender import Mailer, get_mailer
+from app.modules.board.service import auto_seat
 from app.modules.notifications.service import notify
 from app.modules.profile.views import me_view
 from app.schemas.auth import (
@@ -217,6 +218,9 @@ def confirm_account(
     user.email_verified_at = now()
     if user.account_status == "pending_verification":
         user.account_status = "active"
+        # An invited member is placed on a board automatically: no staff action needed.
+        db.flush()
+        auto_seat(db, user, actor=actor)
     audit.record(
         db, actor=actor, action=action, target_type="user", target_id=user.id, reason=reason
     )

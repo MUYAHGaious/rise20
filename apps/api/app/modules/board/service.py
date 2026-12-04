@@ -339,3 +339,55 @@ def apply_assignment(
         reason=reason,
         metadata={"seat": seat_index, "member": str(user_id)},
     )
+
+
+def _open_spark_seat(db: Session, group_id: uuid.UUID) -> int | None:
+    """The lowest open Spark seat (8-15) on a board, or None."""
+    rows = db.execute(
+        select(GroupPosition.seat_index)
+        .where(
+            GroupPosition.group_id == group_id,
+            GroupPosition.user_id.is_(None),
+            GroupPosition.seat_index >= 8,
+        )
+        .order_by(GroupPosition.seat_index)
+    ).scalars()
+    return next(iter(rows), None)
+
+
+def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> bool:
+    """Seat a newly confirmed member on a board without staff action.
+
+    An invited member joins the board of the member who invited them (their
+    upline), taking the lowest open Spark seat. A member with no upline, or
+    whose upline sits on no active board, stays unseated for staff to place.
+    Returns True when the member was seated; nobody is ever seated twice.
+    """
+    already = db.execute(
+        select(GroupPosition.id).where(GroupPosition.user_id == user.id)
+    ).scalar_one_or_none()
+    if already is not None or user.upline_user_id is None:
+        return False
+    group_id = db.execute(
+        select(GroupPosition.group_id)
+        .join(CommunityGroup, CommunityGroup.id == GroupPosition.group_id)
+        .where(
+            GroupPosition.user_id == user.upline_user_id,
+            CommunityGroup.status == "active",
+        )
+    ).scalar_one_or_none()
+    if group_id is None:
+        return False
+    seat_index = _open_spark_seat(db, group_id)
+    if seat_index is None:
+        return False  # upline's board is full: staff places the member
+    apply_assignment(
+        db,
+        group_id=group_id,
+        seat_index=seat_index,
+        user_id=user.id,
+        actor=actor,
+        approver=None,
+        reason="automatic placement on confirmation",
+    )
+    return True

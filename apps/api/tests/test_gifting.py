@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.models import CommunityGroup, GroupPosition, User
 from app.modules.board.service import apply_assignment, create_group
 from tests.conftest import Api
-from tests.helpers import new_invitation, register_and_verify, sign_in
+from tests.helpers import new_invitation, register, register_and_verify, sign_in
 
 pytestmark = pytest.mark.db
 
@@ -234,6 +234,49 @@ def test_only_a_spark_on_the_board_can_send_a_gift(api: Api, db: Session) -> Non
 
 
 # ---------------------------------------------------------------- upline (brief §3-§4)
+
+
+def test_confirming_an_invitation_seats_the_member_on_the_upline_board(
+    api: Api, db: Session
+) -> None:
+    """A new member lands on the upline's board automatically: no staff needed (§3)."""
+    upline = register_and_verify(api)
+    upline_id = user_id(db, upline["email"])
+    # Seat the upline on a board first (as staff would for the first members).
+    group = make_board(db, {1: upline["email"]})
+
+    joined = register(api, invitation_token=new_invitation(api, inviter=upline_id))
+    # Before confirming: no seat yet.
+    assert seat_user(db, group, 8) is None
+    token = api.link_token(joined["email"])
+    verified = api.client.post("/api/v1/auth/verify-email", json={"token": token})
+    assert verified.status_code == 200, verified.text
+
+    new_id = user_id(db, joined["email"])
+    assert seat_user(db, group, 8) == new_id  # lowest open Spark seat
+
+
+def test_a_member_with_no_upline_board_stays_unseated(api: Api, db: Session) -> None:
+    """An invitee of a member who sits on no board is left for staff to place."""
+    stranger = register_and_verify(api)  # on no board
+    stranger_id = user_id(db, stranger["email"])
+    joined = register_and_verify(api, invitation_token=new_invitation(api, inviter=stranger_id))
+    with Session(api.engine) as s:
+        seated = s.execute(
+            select(GroupPosition.id).where(GroupPosition.user_id == user_id(s, joined["email"]))
+        ).scalar_one_or_none()
+    assert seated is None
+
+
+def test_a_second_confirmation_does_not_seat_the_member_twice(api: Api, db: Session) -> None:
+    upline = register_and_verify(api)
+    upline_id = user_id(db, upline["email"])
+    group = make_board(db, {1: upline["email"]})
+    joined = register_and_verify(api, invitation_token=new_invitation(api, inviter=upline_id))
+    new_id = user_id(db, joined["email"])
+    assert seat_user(db, group, 8) == new_id
+    # Only one seat taken: the next Spark seat is still open.
+    assert seat_user(db, group, 9) is None
 
 
 def test_the_inviter_becomes_the_upline(api: Api, db: Session) -> None:
