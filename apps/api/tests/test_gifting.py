@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.models import CommunityGroup, GroupPosition, User
 from app.modules.board.service import apply_assignment, create_group
 from tests.conftest import Api
-from tests.helpers import register_and_verify, sign_in
+from tests.helpers import new_invitation, register_and_verify, sign_in
 
 pytestmark = pytest.mark.db
 
@@ -25,11 +25,11 @@ def user_id(db: Session, email: str) -> uuid.UUID:
     return db.execute(select(User.id).where(User.email == email)).scalar_one()
 
 
-def make_board(db: Session, seats: dict[int, str]) -> uuid.UUID:
+def make_board(db: Session, seats: dict[int, str], level_code: str = "GENESIS") -> uuid.UUID:
     group = create_group(
         db,
-        name=f"GENESIS Board {uuid.uuid4().hex[:4]}",
-        level_code="GENESIS",
+        name=f"{level_code} Board {uuid.uuid4().hex[:4]}",
+        level_code=level_code,
         actor=None,
         reason="test",
     )
@@ -91,11 +91,15 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
         cg = s.get(CommunityGroup, group)
         assert cg is not None
         assert cg.status == "archived"
-        successors = s.execute(
-            select(CommunityGroup.name).where(
-                CommunityGroup.name.in_(["GENESIS Left", "GENESIS Right"])
+        successors = (
+            s.execute(
+                select(CommunityGroup.name).where(
+                    CommunityGroup.name.in_(["GENESIS Left", "GENESIS Right"])
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert sorted(successors) == ["GENESIS Left", "GENESIS Right"]
 
     # Left board: Legend = old Guide (seat 2), Guides = old Builders (4, 5),
@@ -155,3 +159,203 @@ def test_confirming_the_last_spark_splits_the_board_on_its_own(api: Api, db: Ses
             assert cg is not None
             expected = "archived" if seat_index == 15 else "active"
             assert cg.status == expected, f"seat {seat_index}: board is {cg.status}"
+
+
+# ---------------------------------------------------------------- gifts (brief §7)
+
+
+def test_a_spark_records_a_gift_and_the_legend_confirms_it(api: Api, db: Session) -> None:
+    legend = register_and_verify(api)
+    spark = register_and_verify(api)
+    group = make_board(db, {1: legend["email"], 8: spark["email"]})
+    sign_in(api, spark)
+
+    created = api.client.post("/api/v1/gifts", json={"group_id": str(group)})
+    assert created.status_code == 201, created.text
+    gift = created.json()
+    assert gift["amount"] == 300  # GENESIS entry amount, cents
+    assert gift["status"] == "pending"
+    assert gift["giver"]["display_name"] == spark["display_name"]
+    assert gift["recipient"]["display_name"] == legend["display_name"]
+
+    # A Spark has one open gift per board.
+    again = api.client.post("/api/v1/gifts", json={"group_id": str(group)})
+    assert again.status_code == 409
+
+    # The giver cannot confirm their own gift.
+    wrong = api.client.post(f"/api/v1/gifts/{gift['id']}/confirm")
+    assert wrong.status_code == 403
+
+    sign_in(api, legend)
+    confirmed = api.client.post(f"/api/v1/gifts/{gift['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "confirmed"
+
+
+def test_a_gift_dispute_is_resolved_by_staff(api: Api, db: Session) -> None:
+    legend = register_and_verify(api)
+    spark = register_and_verify(api)
+    group = make_board(db, {1: legend["email"], 8: spark["email"]})
+    sign_in(api, spark)
+    gift = api.client.post("/api/v1/gifts", json={"group_id": str(group)}).json()
+
+    disputed = api.client.post(
+        f"/api/v1/gifts/{gift['id']}/dispute", json={"reason": "The amount was wrong."}
+    )
+    assert disputed.status_code == 200, disputed.text
+    assert disputed.json()["status"] == "disputed"
+
+    # A member who is not a party cannot dispute or resolve.
+    sign_in(api, legend)
+    outsider_resolve = api.client.post(
+        f"/api/v1/gifts/{gift['id']}/resolve", json={"note": "Settled."}
+    )
+    assert outsider_resolve.status_code == 403  # legend is a party but resolve is staff-only
+
+    admin = register_and_verify(api)
+    make_moderator(api, db, admin["email"])
+    sign_in(api, admin)
+    resolved = api.client.post(f"/api/v1/gifts/{gift['id']}/resolve", json={"note": "Settled."})
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "resolved"
+
+
+def test_only_a_spark_on_the_board_can_send_a_gift(api: Api, db: Session) -> None:
+    legend = register_and_verify(api)
+    guide = register_and_verify(api)
+    stranger = register_and_verify(api)
+    group = make_board(db, {1: legend["email"], 2: guide["email"]})
+    sign_in(api, guide)
+    # A Guide (not a Spark) cannot send.
+    assert api.client.post("/api/v1/gifts", json={"group_id": str(group)}).status_code == 409
+    sign_in(api, stranger)
+    # A member on no board cannot send either.
+    assert api.client.post("/api/v1/gifts", json={"group_id": str(group)}).status_code == 409
+
+
+# ---------------------------------------------------------------- upline (brief §3-§4)
+
+
+def test_the_inviter_becomes_the_upline(api: Api, db: Session) -> None:
+    inviter = register_and_verify(api)
+    inviter_id = user_id(db, inviter["email"])
+    token = new_invitation(api, inviter=inviter_id)
+    joined = register_and_verify(api, invitation_token=token)
+    sign_in(api, joined)
+    me = api.client.get("/api/v1/me").json()
+    assert me["upline"]["member_id"] == str(inviter_id)
+
+
+def test_two_confirmed_invites_advance_the_upline_seat(api: Api, db: Session) -> None:
+    from sqlalchemy import text
+
+    def clear_rate_limit() -> None:
+        db.execute(text("DELETE FROM rate_limit"))
+        db.commit()
+
+    upline = register_and_verify(api)
+    upline_id = user_id(db, upline["email"])
+    clear_rate_limit()
+    first = register_and_verify(api, invitation_token=new_invitation(api, inviter=upline_id))
+    clear_rate_limit()
+    second = register_and_verify(api, invitation_token=new_invitation(api, inviter=upline_id))
+
+    # The upline gets a pending seat; the two invitees get pending seats too.
+    group = make_board(
+        db,
+        {
+            1: register_and_verify(api)["email"],
+            8: upline["email"],
+            9: first["email"],
+            10: second["email"],
+        },
+    )
+    with Session(api.engine) as s:
+        pos = s.execute(
+            select(GroupPosition).where(
+                GroupPosition.group_id == group, GroupPosition.user_id == upline_id
+            )
+        ).scalar_one()
+        assert pos.status == "pending"
+
+    admin = register_and_verify(api)
+    make_moderator(api, db, admin["email"])
+    sign_in(api, admin)
+
+    def confirm(email: str) -> None:
+        member = user_id(db, email)
+        opened = api.client.post(
+            "/api/v1/status-reviews",
+            json={"member_id": str(member), "review_type_code": "member_welcomed"},
+        )
+        decided = api.client.post(
+            f"/api/v1/status-reviews/{opened.json()['id']}/decision",
+            json={"decision": "confirm"},
+        )
+        assert decided.status_code == 200, decided.text
+
+    confirm(first["email"])
+    with Session(api.engine) as s:
+        pos = s.execute(
+            select(GroupPosition).where(
+                GroupPosition.group_id == group, GroupPosition.user_id == upline_id
+            )
+        ).scalar_one()
+        assert pos.status == "pending"  # one is not enough
+
+    confirm(second["email"])
+    with Session(api.engine) as s:
+        pos = s.execute(
+            select(GroupPosition).where(
+                GroupPosition.group_id == group, GroupPosition.user_id == upline_id
+            )
+        ).scalar_one()
+        assert pos.status == "confirmed"  # two invited members confirmed (§4)
+
+
+# ---------------------------------------------------------------- apex completion (brief §12)
+
+
+def test_a_full_apex_board_completes_instead_of_splitting(api: Api, db: Session) -> None:
+    from sqlalchemy import text
+
+    def clear_rate_limit() -> None:
+        db.execute(text("DELETE FROM rate_limit"))
+        db.commit()
+
+    emails: list[str] = []
+    for _ in range(15):
+        clear_rate_limit()
+        emails.append(register_and_verify(api)["email"])
+    seats = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seats, level_code="APEX")
+
+    clear_rate_limit()
+    admin = register_and_verify(api)
+    make_moderator(api, db, admin["email"])
+    sign_in(api, admin)
+
+    # Confirm all Sparks: the last one must complete the board, not split it.
+    for seat_index in range(8, 16):
+        member = user_id(db, emails[seat_index - 1])
+        opened = api.client.post(
+            "/api/v1/status-reviews",
+            json={"member_id": str(member), "review_type_code": "member_welcomed"},
+        )
+        decided = api.client.post(
+            f"/api/v1/status-reviews/{opened.json()['id']}/decision",
+            json={"decision": "confirm"},
+        )
+        assert decided.status_code == 200, decided.text
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "completed"
+        # No successor boards were created.
+        assert (
+            s.execute(select(CommunityGroup).where(CommunityGroup.name.like("APEX Left%")))
+            .scalars()
+            .all()
+            == []
+        )

@@ -25,6 +25,9 @@ const NOTE_EMBLEM: Record<string, EmblemName> = {
   announcement: "bell",
   "security.new_sign_in": "bell",
   "invitation.used": "star",
+  "gift.pending": "star",
+  "gift.confirmed": "confirmed",
+  "board.completed": "summit",
 };
 
 export default async function HomePage() {
@@ -70,6 +73,11 @@ export default async function HomePage() {
                 </dd>
               </div>
             </dl>
+            {me.upline ? (
+              <p className="mt-3 text-sm text-muted">
+                Invited by <span className="font-medium text-fg">{me.upline.display_name}</span>
+              </p>
+            ) : null}
           </div>
         </section>
 

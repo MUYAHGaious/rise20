@@ -18,6 +18,7 @@ from app.schemas.common import (
     DisplayName,
     Initials,
     LevelRef,
+    MemberRef,
     PhoneNumber,
     RequestModel,
     ResponseModel,
@@ -39,6 +40,9 @@ class Me(ResponseModel):
     role: StaffRole
     account_status: AccountStatus
     level: LevelRef | None
+    upline: MemberRef | None = Field(
+        default=None, description="The member who invited this one (brief §3)."
+    )
     locale: Locale
 
 

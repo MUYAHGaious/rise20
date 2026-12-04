@@ -67,6 +67,8 @@ class User(Base):
     current_level_id: Mapped[int | None] = mapped_column(
         ForeignKey("community_level.id", ondelete="RESTRICT")
     )
+    upline_user_id: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    """The member who invited this one (brief §3). Kept for life, across board moves."""
     locale: Mapped[str] = mapped_column(String(5), server_default="en")
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[CreatedAt]
@@ -394,6 +396,44 @@ class Invitation(Base):
     used_by_user_id: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
     revoked_at: Mapped[Timestamp | None]
     created_at: Mapped[CreatedAt]
+
+
+# ---------------------------------------------------------------- gifting
+
+
+class Gift(Base):
+    """A gift from a Spark to the Legend of their board (brief §7).
+
+    The Legend confirms the gift when the money arrives; a confirmation therefore
+    means "I received this amount from this person". Disputes are recorded and
+    resolved by an administrator. Amounts are stored as integer cents.
+    """
+
+    __tablename__ = "gift"
+    __table_args__ = (
+        one_of("status", vocab.GIFT_STATUSES),
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("giver_user_id <> recipient_user_id", name="not_self"),
+        Index("ix_gift_group_status", "group_id", "status"),
+    )
+
+    id: Mapped[UUIDPk]
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("community_group.id", ondelete="CASCADE"), index=True
+    )
+    giver_user_id: Mapped[uuid.UUID] = _user_fk()
+    recipient_user_id: Mapped[uuid.UUID] = _user_fk()
+    amount: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(10), server_default="pending")
+    created_at: Mapped[CreatedAt]
+    confirmed_at: Mapped[Timestamp | None]
+    confirmed_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    disputed_at: Mapped[Timestamp | None]
+    disputed_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    dispute_reason: Mapped[str | None] = mapped_column(String(1000))
+    resolved_at: Mapped[Timestamp | None]
+    resolved_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(String(1000))
 
 
 # ---------------------------------------------------------------- chat

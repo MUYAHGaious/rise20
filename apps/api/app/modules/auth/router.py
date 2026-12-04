@@ -392,6 +392,9 @@ def register(
     if invitation is not None:
         invitation.used_at = now()
         invitation.used_by_user_id = user.id
+        # The inviter stays the member's upline for life, across board moves (§3).
+        if user.upline_user_id is None and invitation.inviter_user_id != user.id:
+            user.upline_user_id = invitation.inviter_user_id
         notify(db, invitation.inviter_user_id, "invitation.used", email=False)
 
     marker = marker or new_token()[0]

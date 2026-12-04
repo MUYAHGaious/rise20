@@ -28,6 +28,10 @@ PRD_API_GROUPS = {
 MONEY_WORDS = re.compile(
     r"amount|currenc|payment|payout|wallet|gift|reward|balance|price|\bfee", re.I
 )
+# The gifting-board brief re-admits gifts and their amounts: the platform records
+# who gave what to whom, but still moves no money (no payments, wallets or balances).
+ALLOWED_MONEY_PATHS = re.compile(r"/gifts(/config|/\{gift_id\}/(confirm|dispute|resolve))?$")
+ALLOWED_MONEY_FIELDS = {"amount", "entry_amounts", "gift_payment_hours", "advancement_hours"}
 
 
 def _all_property_names(node: Any) -> list[str]:
@@ -75,10 +79,20 @@ def test_admin_routes_require_staff_access() -> None:
 
 
 def test_contract_has_no_money_fields_or_routes() -> None:
-    """PRD §3 and acceptance criterion 13: no transfers, payouts or financial returns."""
+    """PRD §3 and acceptance criterion 13: no transfers, payouts or financial returns.
+
+    The gifting-board brief allows the gift ledger itself (gift routes and the
+    `amount` field); everything else money-shaped stays out.
+    """
     spec = build_openapi()
-    offenders = [p for p in spec["paths"] if MONEY_WORDS.search(p)]
-    offenders += [n for n in _all_property_names(spec["components"]) if MONEY_WORDS.search(n)]
+    offenders = [
+        p for p in spec["paths"] if MONEY_WORDS.search(p) and not ALLOWED_MONEY_PATHS.search(p)
+    ]
+    offenders += [
+        n
+        for n in _all_property_names(spec["components"])
+        if MONEY_WORDS.search(n) and n not in ALLOWED_MONEY_FIELDS
+    ]
     assert offenders == []
 
 

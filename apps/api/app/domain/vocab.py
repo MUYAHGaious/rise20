@@ -13,7 +13,8 @@ Visibility = Literal["private", "group", "members"]
 """Who may see a profile field: only the owner, the owner's board, or every verified member."""
 PrivacyField = Literal["phone", "whatsapp", "email", "country", "directory"]
 SeatStatus = Literal["open", "pending", "confirmed", "declined"]
-GroupStatus = Literal["draft", "active", "archived"]
+GroupStatus = Literal["draft", "active", "archived", "completed"]
+GiftStatus = Literal["pending", "confirmed", "disputed", "resolved"]
 ReviewStatus = Literal["pending", "confirmed", "declined"]
 ProposalAction = Literal["assign", "vacate"]
 ProposalStatus = Literal["pending", "applied", "rejected", "cancelled"]
@@ -37,6 +38,7 @@ VISIBILITIES: Final = get_args(Visibility)
 PRIVACY_FIELDS: Final = get_args(PrivacyField)
 SEAT_STATUSES: Final = get_args(SeatStatus)
 GROUP_STATUSES: Final = get_args(GroupStatus)
+GIFT_STATUSES: Final = get_args(GiftStatus)
 REVIEW_STATUSES: Final = get_args(ReviewStatus)
 PROPOSAL_ACTIONS: Final = get_args(ProposalAction)
 PROPOSAL_STATUSES: Final = get_args(ProposalStatus)

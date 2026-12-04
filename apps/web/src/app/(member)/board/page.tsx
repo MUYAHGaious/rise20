@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Board } from "@/components/board/Board";
+import { BoardPoller } from "@/components/board/BoardPoller";
+import { GiftLedger } from "@/components/board/GiftLedger";
 import { ProgressionMeter } from "@/components/board/ProgressionMeter";
 import { ReviewQueue } from "@/components/board/ReviewQueue";
 import { SplitBoardButton } from "@/components/board/SplitBoardButton";
@@ -13,10 +15,11 @@ export const metadata: Metadata = { title: "My Board" };
 
 export default async function BoardPage() {
   const { api, me } = await requireMember();
-  const [{ data: board }, { data: reviews }, { data: types }] = await Promise.all([
+  const [{ data: board }, { data: reviews }, { data: types }, { data: gifts }] = await Promise.all([
     api.GET("/api/v1/groups/current"),
     api.GET("/api/v1/status-reviews", { params: { query: { status: "pending", limit: 50 } } }),
     api.GET("/api/v1/review-types"),
+    api.GET("/api/v1/gifts", { params: { query: { limit: 50 } } }),
   ]);
   if (!board) {
     return (
@@ -46,12 +49,22 @@ export default async function BoardPage() {
   });
   const canReview = (reviews?.items.length ?? 0) > 0;
   const staff = isStaff(me.role);
+  const mySeat = board.my_seat_index;
   return (
     <>
       <h1 className="sr-only">My Board</h1>
+      <BoardPoller />
       <Board board={board} cards={cards} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={staff} />
       <ProgressionMeter seats={board.seats} />
       {staff ? <SplitBoardButton groupId={board.group.id} /> : null}
+      <GiftLedger
+        gifts={gifts?.items ?? []}
+        group={board.group.id}
+        myId={me.id}
+        isLegend={mySeat === 1}
+        isSpark={mySeat !== null && mySeat >= 8}
+        isStaff={staff}
+      />
       {canReview && reviews ? <ReviewQueue items={reviews.items} /> : null}
     </>
   );
