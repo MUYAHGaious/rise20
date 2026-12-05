@@ -237,6 +237,29 @@ def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
     )
     group = db.get(CommunityGroup, gift.group_id)
     notify(db, gift.giver_user_id, "gift.confirmed", board=group.name if group else "")
+    # The gift is the Spark's welcome step: confirming it confirms their seat,
+    # which may advance their upline and split the board - no staff action.
+    giver_position = db.execute(
+        select(GroupPosition).where(
+            GroupPosition.group_id == gift.group_id,
+            GroupPosition.user_id == gift.giver_user_id,
+        )
+    ).scalar_one_or_none()
+    if giver_position is not None and giver_position.status == "pending":
+        giver_position.status = "confirmed"
+        db.add(
+            StatusEvent(
+                subject_user_id=gift.giver_user_id,
+                event_type="seat.auto_confirmed",
+                old_status="pending",
+                new_status="confirmed",
+                actor_user_id=actor,
+                reason="Gift confirmed (brief §7-§8)",
+            )
+        )
+        db.flush()
+        maybe_advance_upline(db, gift.giver_user_id, actor=actor)
+        maybe_auto_split(db, gift.group_id, actor=actor)
     return gift
 
 

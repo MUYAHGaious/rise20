@@ -192,6 +192,31 @@ def test_a_spark_records_a_gift_and_the_legend_confirms_it(api: Api, db: Session
     assert confirmed.json()["status"] == "confirmed"
 
 
+def test_confirming_a_gift_confirms_the_giver_seat_without_staff(
+    api: Api, db: Session
+) -> None:
+    """The whole welcome chain runs on the gift confirmation alone (§7-§8)."""
+    legend = register_and_verify(api)
+    spark = register_and_verify(api)
+    group = make_board(db, {1: legend["email"], 8: spark["email"]})
+    sign_in(api, spark)
+    gift = api.client.post("/api/v1/gifts", json={"group_id": str(group)}).json()
+
+    def seat_status() -> str:
+        with Session(api.engine) as s:
+            return s.execute(
+                select(GroupPosition.status).where(
+                    GroupPosition.group_id == group,
+                    GroupPosition.user_id == user_id(s, spark["email"]),
+                )
+            ).scalar_one()
+
+    assert seat_status() == "pending"  # assigned seats start pending
+    sign_in(api, legend)
+    assert api.client.post(f"/api/v1/gifts/{gift['id']}/confirm").status_code == 200
+    assert seat_status() == "confirmed"  # no review, no staff: the gift did it
+
+
 def test_a_gift_dispute_is_resolved_by_staff(api: Api, db: Session) -> None:
     legend = register_and_verify(api)
     spark = register_and_verify(api)
