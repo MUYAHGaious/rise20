@@ -155,9 +155,16 @@ def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
 # ---------------------------------------------------------------- member card
 
 
-def _visible(setting: str, *, viewer_is_target: bool, same_group: bool) -> bool:
-    """`private`: only the member; `group`: their board; `members`: any member who can open the card."""
-    if viewer_is_target:
+def _visible(
+    setting: str, *, viewer_is_target: bool, same_group: bool, legend_link: bool = False
+) -> bool:
+    """`private`: only the member; `group`: their board; `members`: any member who can open the card.
+
+    `legend_link` overrides `private` between the Legend and a member of the
+    Legend's board, both ways: the Legend must be able to reach everyone on
+    their board, and members must be able to reach their Legend.
+    """
+    if viewer_is_target or legend_link:
         return True
     return setting == "members" or (setting == "group" and same_group)
 
@@ -182,6 +189,11 @@ def member_card(db: Session, viewer: User, target_id: uuid.UUID) -> MemberCard:
         directory_listed=False,
     )
     itself = viewer.id == target.id
+    # The Legend and any member of the Legend's board may always reach each other.
+    legend_link = same_group and (
+        (viewer_seat is not None and viewer_seat.seat_index == 1)
+        or (target_seat is not None and target_seat.seat_index == 1)
+    )
     allowed = itself or same_group or viewer.role in STAFF or privacy.directory_listed
     if target_seat is not None and not allowed:
         allowed = can_view_group(db, viewer, target_seat.group_id)
@@ -194,14 +206,25 @@ def member_card(db: Session, viewer: User, target_id: uuid.UUID) -> MemberCard:
         phone = decrypt(contact_row.phone_ciphertext)
         whatsapp = decrypt(contact_row.whatsapp_ciphertext)
         if phone and _visible(
-            privacy.phone_visibility, viewer_is_target=itself, same_group=same_group
+            privacy.phone_visibility,
+            viewer_is_target=itself,
+            same_group=same_group,
+            legend_link=legend_link,
         ):
             contact.phone = display_phone(phone)
         if whatsapp and _visible(
-            privacy.whatsapp_visibility, viewer_is_target=itself, same_group=same_group
+            privacy.whatsapp_visibility,
+            viewer_is_target=itself,
+            same_group=same_group,
+            legend_link=legend_link,
         ):
             contact.whatsapp_url = whatsapp_url(whatsapp)
-    if _visible(privacy.email_visibility, viewer_is_target=itself, same_group=same_group):
+    if _visible(
+        privacy.email_visibility,
+        viewer_is_target=itself,
+        same_group=same_group,
+        legend_link=legend_link,
+    ):
         contact.email = target.email
 
     group = db.get(CommunityGroup, target_seat.group_id) if target_seat else None

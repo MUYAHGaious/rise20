@@ -108,6 +108,35 @@ def test_contact_details_follow_each_members_choice(api: Api, db: Session) -> No
     assert card["role"] == "guide"
 
 
+def test_the_legend_and_a_member_of_their_board_always_see_each_others_contacts(
+    api: Api, db: Session
+) -> None:
+    """Contact details flow Legend <-> board member even when set private."""
+    legend = register_and_verify(api, phone="690000301")
+    spark = register_and_verify(api, phone="690000302")
+    builder = register_and_verify(api, phone="690000303")
+    make_board(db, {1: legend["email"], 4: builder["email"], 8: spark["email"]})
+    legend_id = user_id(db, legend["email"])
+    spark_id = user_id(db, spark["email"])
+
+    # The Legend sees the Spark's private phone and email.
+    sign_in(api, legend)
+    card = api.client.get(f"/api/v1/members/{spark_id}/public-profile").json()
+    assert card["contact"]["phone"] is not None
+    assert card["contact"]["email"] == spark["email"]
+
+    # The Spark sees the Legend's contacts.
+    sign_in(api, spark)
+    card = api.client.get(f"/api/v1/members/{legend_id}/public-profile").json()
+    assert card["contact"]["phone"] is not None
+    assert card["contact"]["email"] == legend["email"]
+
+    # Builder <-> Spark (neither is the Legend) stay private.
+    sign_in(api, builder)
+    card = api.client.get(f"/api/v1/members/{spark_id}/public-profile").json()
+    assert card["contact"]["phone"] is None
+
+
 def test_review_flow_records_who_decided(api: Api, db: Session) -> None:
     reviewer = register_and_verify(api, display_name="Esther Mbah")
     member = register_and_verify(api)
