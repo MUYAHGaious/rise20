@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { buttonPrimary, hintClass, inputClass, labelClass } from "@/components/ui/layout";
 import { api, errorCode, errorMessage, fieldErrors } from "@/lib/api/client";
+import { COUNTRIES } from "@/lib/countries";
 
 type Errors = Record<string, string>;
 
@@ -286,19 +287,6 @@ export function VerifyEmail({ token }: { token: string | null }) {
     </Done>
   );
 }
-
-/** Every country in the world (ISO 2 + English name), alphabetical. The API
-accepts any ISO 2 code, so sign-up is open worldwide. */
-const COUNTRIES: [string, string][] = (() => {
-  const names = new Intl.DisplayNames(["en"], { type: "region" });
-  const regionCodes = (
-    Intl as unknown as { supportedValuesOf: (key: "region") => string[] }
-  ).supportedValuesOf("region");
-  const list = regionCodes.map(
-    (code) => [code, names.of(code) ?? code] as [string, string],
-  );
-  return list.sort((a, b) => a[1].localeCompare(b[1]));
-})();
 
 /** Mirrors RegisterRequest in the API contract. Needs a valid invitation link (PRD §12; invitation-only). */
 export function RegisterForm({ token }: { token: string }) {
