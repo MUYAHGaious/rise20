@@ -10,6 +10,7 @@ import {
   ChatCircleDots,
   Check,
   Clock,
+  Crown,
   DotsThree,
   EnvelopeSimple,
   Flag,
@@ -68,3 +69,4 @@ export const ListIcon = make(ListBullets, "bold");
 export const SendIcon = make(PaperPlaneRight, "fill");
 export const FlagIcon = make(Flag);
 export const GridIcon = make(SquaresFour);
+export const CrownIcon = make(Crown, "fill");

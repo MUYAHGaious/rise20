@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import type { SeatView } from "@/lib/api/types";
 import { ROLE_LETTER } from "@/lib/board";
-import { CheckIcon, ClockIcon, CrossIcon } from "@/components/ui/icons";
+import { CheckIcon, ClockIcon, CrownIcon, CrossIcon } from "@/components/ui/icons";
 
 /**
  * The circle for one seat. Status is shown by ring style and a badge icon as
@@ -43,8 +43,15 @@ export function SeatCircle({
   const dims = size === "lg" ? "size-16 text-xl" : "size-14 text-lg";
   const badge = seat.status === "open" ? null : BADGE[seat.status];
   const celebrate = fresh && seat.status === "confirmed";
+  // The Legend stands apart: a crown above the circle and a second gold ring.
+  const isLegend = seat.role === "legend";
   return (
-    <span className={`relative grid shrink-0 place-items-center rounded-full font-semibold ${still ? "" : "seat-pop"} ${dims} ${RING[seat.status]}`}>
+    <span className={`relative grid shrink-0 place-items-center rounded-full font-semibold ${still ? "" : "seat-pop"} ${dims} ${RING[seat.status]} ${isLegend ? "shadow-[0_0_0_3px_var(--page),0_0_0_5px_var(--color-gold)]" : ""}`}>
+      {isLegend ? (
+        <span aria-hidden="true" className="absolute -top-4 grid place-items-center rounded-full bg-[var(--page)] px-1 leading-none text-gold">
+          <CrownIcon size={18} />
+        </span>
+      ) : null}
       {seat.status === "pending" && !still ? (
         <span aria-hidden="true" className="seat-ping pointer-events-none absolute -inset-[3px] rounded-full border-2 border-pending" />
       ) : null}

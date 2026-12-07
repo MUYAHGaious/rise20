@@ -159,7 +159,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
               </Link>
             </div>
             <p className="portrait-only mb-2 text-center text-xs text-muted">The board is sideways — tap Back to return</p>
-            <div className="mx-auto flex min-w-[40rem] max-w-3xl items-center gap-2 py-2">
+            <div className="mx-auto flex min-w-[40rem] max-w-3xl items-center gap-2 py-2 pt-7">
               {renderHalf("left")}
               <div className="flex shrink-0 flex-col items-center px-1">
                 <SeatButton seat={legend} mine={legend.index === board.my_seat_index} onOpen={open} />
