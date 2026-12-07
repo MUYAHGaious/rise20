@@ -134,6 +134,7 @@ body {
     left: 0;
     width: 100dvh;
     height: 100dvw;
+    transform-origin: top left;
     transform: rotate(90deg) translate(0, -100dvw);
     background: var(--page);
     z-index: 40;
