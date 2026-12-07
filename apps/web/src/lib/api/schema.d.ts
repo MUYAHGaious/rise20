@@ -3030,6 +3030,11 @@ export interface components {
              */
             upline?: components["schemas"]["MemberRef"] | null;
             /**
+             * Downline Confirmed
+             * @description How many members this one invited have a confirmed seat (brief §4).
+             */
+            downline_confirmed: number;
+            /**
              * Locale
              * @enum {string}
              */

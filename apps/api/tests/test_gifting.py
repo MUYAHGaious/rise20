@@ -192,9 +192,7 @@ def test_a_spark_records_a_gift_and_the_legend_confirms_it(api: Api, db: Session
     assert confirmed.json()["status"] == "confirmed"
 
 
-def test_confirming_a_gift_confirms_the_giver_seat_without_staff(
-    api: Api, db: Session
-) -> None:
+def test_confirming_a_gift_confirms_the_giver_seat_without_staff(api: Api, db: Session) -> None:
     """The whole welcome chain runs on the gift confirmation alone (§7-§8)."""
     legend = register_and_verify(api)
     spark = register_and_verify(api)
@@ -279,6 +277,31 @@ def test_confirming_an_invitation_seats_the_member_on_the_upline_board(
 
     new_id = user_id(db, joined["email"])
     assert seat_user(db, group, 8) == new_id  # lowest open Spark seat
+
+
+def test_a_newcomer_takes_a_builder_seat_when_the_sparks_are_full(api: Api, db: Session) -> None:
+    """With every Spark seat taken, the next invitee joins as a Builder (§3)."""
+    from sqlalchemy import text
+
+    def clear_rate_limit() -> None:
+        db.execute(text("DELETE FROM rate_limit"))
+        db.commit()
+
+    upline = register_and_verify(api)
+    upline_id = user_id(db, upline["email"])
+    clear_rate_limit()
+    spark_emails: list[str] = []
+    for _ in range(8):
+        clear_rate_limit()
+        spark_emails.append(register_and_verify(api)["email"])
+    # Legend + all 8 Sparks; Builder seats 4-7 open.
+    group = make_board(db, {1: upline["email"], **{i + 8: e for i, e in enumerate(spark_emails)}})
+
+    clear_rate_limit()
+    joined = register(api, invitation_token=new_invitation(api, inviter=upline_id))
+    token = api.link_token(joined["email"])
+    assert api.client.post("/api/v1/auth/verify-email", json={"token": token}).status_code == 200
+    assert seat_user(db, group, 4) == user_id(db, joined["email"])  # lowest open Builder seat
 
 
 def test_a_member_with_no_upline_board_stays_unseated(api: Api, db: Session) -> None:

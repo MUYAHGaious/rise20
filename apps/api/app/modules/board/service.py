@@ -3,7 +3,7 @@
 import uuid
 from typing import Final
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -341,16 +341,20 @@ def apply_assignment(
     )
 
 
-def _open_spark_seat(db: Session, group_id: uuid.UUID) -> int | None:
-    """The lowest open Spark seat (8-15) on a board, or None."""
+def _open_join_seat(db: Session, group_id: uuid.UUID) -> int | None:
+    """The seat a newcomer takes: the lowest open Spark seat (8-15), or, when
+    every Spark seat is taken, the lowest open Builder seat (4-7)."""
     rows = db.execute(
         select(GroupPosition.seat_index)
         .where(
             GroupPosition.group_id == group_id,
             GroupPosition.user_id.is_(None),
-            GroupPosition.seat_index >= 8,
+            GroupPosition.seat_index >= 4,
         )
-        .order_by(GroupPosition.seat_index)
+        .order_by(
+            case((GroupPosition.seat_index >= 8, 0), else_=1),
+            GroupPosition.seat_index,
+        )
     ).scalars()
     return next(iter(rows), None)
 
@@ -359,7 +363,8 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
     """Seat a newly confirmed member on a board without staff action.
 
     An invited member joins the board of the member who invited them (their
-    upline), taking the lowest open Spark seat. A member with no upline, or
+    upline), taking the lowest open Spark seat; once all Spark seats are
+    taken they take the lowest open Builder seat. A member with no upline, or
     whose upline sits on no active board, stays unseated for staff to place.
     Returns True when the member was seated; nobody is ever seated twice.
     """
@@ -378,7 +383,7 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
     ).scalar_one_or_none()
     if group_id is None:
         return False
-    seat_index = _open_spark_seat(db, group_id)
+    seat_index = _open_join_seat(db, group_id)
     if seat_index is None:
         return False  # upline's board is full: staff places the member
     apply_assignment(

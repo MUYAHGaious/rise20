@@ -6207,6 +6207,10 @@ components:
           - type: 'null'
           default: null
           description: The member who invited this one (brief §3).
+        downline_confirmed:
+          description: How many members this one invited have a confirmed seat (brief §4).
+          title: Downline Confirmed
+          type: integer
         locale:
           enum:
           - en
@@ -6226,6 +6230,7 @@ components:
       - role
       - account_status
       - level
+      - downline_confirmed
       - locale
       title: Me
       type: object

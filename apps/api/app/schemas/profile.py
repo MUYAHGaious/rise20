@@ -43,6 +43,9 @@ class Me(ResponseModel):
     upline: MemberRef | None = Field(
         default=None, description="The member who invited this one (brief §3)."
     )
+    downline_confirmed: int = Field(
+        description="How many members this one invited have a confirmed seat (brief §4)."
+    )
     locale: Locale
 
 

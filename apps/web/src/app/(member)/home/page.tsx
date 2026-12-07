@@ -81,6 +81,35 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {d.group && me.downline_confirmed < 2 ? (
+          <Link
+            href="/invitations"
+            className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:ring-1 hover:ring-line-strong"
+          >
+            <InviteIcon size={22} className="shrink-0 text-accent" />
+            <span className="min-w-0 flex-1 text-sm leading-snug">
+              <span className="block font-semibold">
+                Invite {2 - me.downline_confirmed} more{" "}
+                {me.downline_confirmed === 1 ? "person" : "people"} to move up
+              </span>
+              <span className="block text-muted">
+                {me.downline_confirmed === 1
+                  ? "1 of your 2 invites has a confirmed seat. You need 2 before your next board."
+                  : "You need 2 invited members with confirmed seats before your next board."}
+              </span>
+            </span>
+            <ChevronRightIcon className="shrink-0 text-muted" />
+          </Link>
+        ) : null}
+        {d.group && me.downline_confirmed >= 2 ? (
+          <p className="flex items-center gap-2 rounded-2xl border border-line bg-panel px-4 py-3 text-sm">
+            <CheckIcon size={18} className="shrink-0 text-success" />
+            <span>
+              Your 2 invites are confirmed — you’re on your way to the next board.
+            </span>
+          </p>
+        ) : null}
+
         <nav aria-label={t("shortcuts")}>
           <ul className="grid grid-cols-5 gap-1">
             {SHORTCUTS.map((q) => (

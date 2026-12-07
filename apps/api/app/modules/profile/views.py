@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import CommunityLevel, User, UserContact
 from app.domain.initials import initials
+from app.modules.board.gifting import confirmed_downline_count
 from app.modules.common import member_ref
 from app.schemas.common import LevelRef
 from app.schemas.profile import Me
@@ -37,5 +38,6 @@ def me_view(db: Session, user: User) -> Me:
         account_status=user.account_status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
         level=level_ref(db, user.current_level_id),
         upline=member_ref(upline) if upline else None,
+        downline_confirmed=confirmed_downline_count(db, user.id),
         locale=user.locale,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
     )
