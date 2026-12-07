@@ -181,6 +181,7 @@ export function AppShell({
           <div className="flex items-center gap-2">
             <LocaleSwitch />
             <ThemeToggle labels={themeLabels} />
+          <SignOutButton compact />
           <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center rounded-full text-sm font-bold shadow-none">
             {member.initials}
             <span className="sr-only">, {t("profileOf", { name: member.name })}</span>
