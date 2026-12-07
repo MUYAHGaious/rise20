@@ -96,7 +96,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
   return (
     <section aria-labelledby={headingId} className="grid gap-5 lg:gap-6">
       {/* Summary header */}
-      <div className="relative">
+      <div className="board-chrome relative">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="flex items-center gap-2 text-sm font-medium text-muted">
@@ -152,14 +152,14 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
           {announcement ?? ""}
         </div>
         {view === "tree" ? (
-          <div className="overflow-x-auto pb-2" role="region" aria-label="Board wheel" tabIndex={0}>
+          <div className="min-h-0 flex-1 overflow-auto pb-2" role="region" aria-label="Board wheel" tabIndex={0}>
             <div className="portrait-flex mb-1 justify-start px-1">
               <Link href="/home" className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-muted hover:text-fg">
                 <ChevronRightIcon size={16} className="rotate-180" /> Back
               </Link>
             </div>
             <p className="portrait-only mb-2 text-center text-xs text-muted">The board is sideways — tap Back to return</p>
-            <div className="mx-auto flex min-w-[40rem] max-w-3xl items-center gap-2 py-2 pt-7">
+            <div className="board-wheel flex items-center gap-2 py-2 pt-7">
               {renderHalf("left")}
               <div className="flex shrink-0 flex-col items-center px-1">
                 <SeatButton seat={legend} mine={legend.index === board.my_seat_index} onOpen={open} />
@@ -173,7 +173,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
       </div>
 
       {/* Side panel: your position, status counts, chat */}
-      <aside className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-start">
+      <aside className="board-chrome grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-start">
         {mine ? (
           <section aria-label="Your position" className={`pt-5 ${PANEL}`}>
             <h3 className="font-display text-lg font-semibold tracking-tight">Your position</h3>
