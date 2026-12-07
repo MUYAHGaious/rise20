@@ -287,16 +287,18 @@ export function VerifyEmail({ token }: { token: string | null }) {
   );
 }
 
-const COUNTRIES = [
-  ["CM", "Cameroon"],
-  ["GA", "Gabon"],
-  ["TD", "Chad"],
-  ["CF", "Central African Republic"],
-  ["CG", "Congo"],
-  ["GQ", "Equatorial Guinea"],
-  ["NG", "Nigeria"],
-  ["FR", "France"],
-] as const;
+/** Every country in the world (ISO 2 + English name), alphabetical. The API
+accepts any ISO 2 code, so sign-up is open worldwide. */
+const COUNTRIES: [string, string][] = (() => {
+  const names = new Intl.DisplayNames(["en"], { type: "region" });
+  const regionCodes = (
+    Intl as unknown as { supportedValuesOf: (key: "region") => string[] }
+  ).supportedValuesOf("region");
+  const list = regionCodes.map(
+    (code) => [code, names.of(code) ?? code] as [string, string],
+  );
+  return list.sort((a, b) => a[1].localeCompare(b[1]));
+})();
 
 /** Mirrors RegisterRequest in the API contract. Needs a valid invitation link (PRD §12; invitation-only). */
 export function RegisterForm({ token }: { token: string }) {
@@ -321,6 +323,8 @@ export function RegisterForm({ token }: { token: string }) {
         if (!EMAIL.test(get("email"))) next.email = "Enter an email address, like name@example.com.";
         if (!/^\+?[0-9 ()-]{6,20}$/.test(get("phone"))) next.phone = "Enter your phone number, like +237 6XX XX XX XX.";
         if (String(data.get("password") ?? "").length < 12) next.password = "Use at least 12 characters.";
+        if (String(data.get("confirm_password") ?? "") !== String(data.get("password") ?? ""))
+          next.confirm_password = "The two passwords do not match.";
         setErrors(next);
         setMessage(null);
         if (Object.keys(next).length > 0) return;
@@ -374,6 +378,7 @@ export function RegisterForm({ token }: { token: string }) {
         hint="One account per phone number. Hidden from other members unless you share it."
       />
       <Field name="password" label="Password" type="password" autoComplete="new-password" error={errors.password} toggleable hint="At least 12 characters. A short phrase is easy to remember." />
+      <Field name="confirm_password" label="Confirm password" type="password" autoComplete="new-password" error={errors.confirm_password} toggleable hint="Type the same password again." />
       <p className="text-sm text-muted">Only one account can be created per device and per phone number.</p>
       <button type="submit" disabled={busy} className={buttonPrimary}>
         {busy ? "Creating your account…" : "Create account"}

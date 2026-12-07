@@ -1,14 +1,48 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "@/lib/api/schema";
 import type { MemberCard } from "@/lib/api/types";
 import { MemberActions } from "./MemberActions";
+import { api, errorMessage } from "@/lib/api/client";
+import { buttonPrimary } from "@/components/ui/layout";
 
 type ReviewType = components["schemas"]["ReviewType"];
 import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
 import { CrossIcon, LockIcon, MailIcon, MessageIcon, PhoneIcon } from "@/components/ui/icons";
+
+/** The Legend's Confirm button: one tap seats the pending member for good. */
+function ConfirmSeatButton({ seatIndex, name }: { seatIndex: number; name: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    const { error: err } = await api.POST(
+      "/api/v1/groups/current/seats/{seat_index}/confirm",
+      { params: { path: { seat_index: String(seatIndex) } } },
+    );
+    setBusy(false);
+    if (err) {
+      setError(errorMessage(err));
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="mt-4">
+      <button type="button" disabled={busy} onClick={confirm} className={`${buttonPrimary} w-full`}>
+        {busy ? "Confirming…" : `Confirm ${name} on the board`}
+      </button>
+      {error ? <p className="mt-2 text-sm text-declined-text">{error}</p> : null}
+    </div>
+  );
+}
 
 /**
  * Member information card (PRD §7.2). Native modal <dialog>: the browser traps
@@ -21,12 +55,18 @@ export function MemberCardDialog({
   viewerId,
   reviewTypes = [],
   canOpenReviews = false,
+  canConfirmSeat = false,
+  seatIndex = null,
 }: {
   card: MemberCard | null;
   onClose: () => void;
   viewerId?: string;
   reviewTypes?: ReviewType[];
   canOpenReviews?: boolean;
+  /** True when the viewer is the Legend of this board (seat 1). */
+  canConfirmSeat?: boolean;
+  /** The seat index the card was opened from. */
+  seatIndex?: number | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -125,6 +165,9 @@ export function MemberCardDialog({
               <LockIcon /> {card.display_name.split(" ")[0]} hasn’t shared contact details with you.
             </p>
           )}
+          {canConfirmSeat && seatIndex !== null && card.seat_status === "pending" ? (
+            <ConfirmSeatButton seatIndex={seatIndex} name={card.display_name.split(" ")[0] ?? card.display_name} />
+          ) : null}
           <MemberActions
             memberId={card.member_id}
             name={card.display_name.split(" ")[0] ?? card.display_name}

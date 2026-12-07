@@ -67,6 +67,7 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
     ),
     "account.status": ("Account {status}", "Your account is now {status}. {reason}"),
     "group.assigned": ("You have a new position", "You were placed on {board} as a {role}."),
+    "seat.confirmed": ("Your seat is confirmed", "The Legend confirmed you on {board}. Welcome!"),
     "group.vacated": ("Your position changed", "You are no longer seated on {board}."),
     "review.confirmed": ("{review} confirmed", "{by} confirmed “{review}” for you."),
     "review.declined": ("{review} declined", "{by} declined “{review}”. Reason: {reason}"),

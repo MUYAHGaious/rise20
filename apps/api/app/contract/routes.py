@@ -449,6 +449,16 @@ ROUTES: tuple[RouteSpec, ...] = (
         b.BoardView,
         errors=(401, 403, 404, 409),
     ),
+    _r(
+        "post",
+        "/groups/current/seats/{seat_index}/confirm",
+        "confirmSeat",
+        "groups",
+        "The Legend confirms a pending member of their board from the seat",
+        "member",
+        b.BoardView,
+        errors=(401, 403, 404, 409),
+    ),
     # ------------------------------------------------------------ gifts (gifting-board brief §6-§8)
     _r(
         "get",

@@ -521,6 +521,63 @@ def split_board_route(group_id: uuid.UUID, current: Member, db: Db) -> BoardView
     return board_view(db, left, current.user)
 
 
+@router.post(
+    "/groups/current/seats/{seat_index}/confirm",
+    response_model=BoardView,
+    operation_id="confirmSeat",
+    tags=["groups"],
+)
+def confirm_seat_route(seat_index: int, current: Member, db: Db) -> BoardView:
+    """The Legend confirms a pending member of their board from the seat itself.
+
+    A newcomer reaches the Legend on WhatsApp; the Legend taps the seat and
+    confirms. Only the member in seat 1 of the board may do this here; staff
+    keep their own review queue.
+    """
+    mine = seat_of(db, current.user.id)
+    if mine is None:
+        raise ApiError(404, "You're not on a board yet.", code="no_board")
+    if mine.seat_index != 1:
+        raise ApiError(403, "Only the Legend can confirm a seat.")
+    group = group_or_404(db, mine.group_id)
+    position = db.execute(
+        select(GroupPosition)
+        .where(GroupPosition.group_id == group.id, GroupPosition.seat_index == seat_index)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if position is None or position.user_id is None:
+        raise ApiError(404, "That seat is open, there is nobody to confirm.")
+    if position.status == "confirmed":
+        raise ApiError(409, "That seat is already confirmed.")
+    position.status = "confirmed"
+    db.add(
+        StatusEvent(
+            subject_user_id=position.user_id,
+            event_type="seat.confirmed",
+            old_status="pending",
+            new_status=str(seat_index),
+            actor_user_id=current.user.id,
+            reason="confirmed by the Legend from the board",
+        )
+    )
+    notify(db, position.user_id, "seat.confirmed", board=group.name)
+    audit.record(
+        db,
+        actor=current.user.id,
+        approver=None,
+        action="seat.confirm",
+        target_type="group",
+        target_id=group.id,
+        reason="Legend confirmed the seat from the board",
+        metadata={"seat": seat_index, "member": str(position.user_id)},
+    )
+    db.flush()
+    maybe_advance_upline(db, position.user_id, actor=current.user.id)
+    maybe_auto_split(db, group.id, actor=current.user.id)
+    db.commit()
+    return board_view(db, group_or_404(db, mine.group_id), current.user)
+
+
 # ---------------------------------------------------------------- gifts (brief §7)
 
 

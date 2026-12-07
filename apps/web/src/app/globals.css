@@ -121,6 +121,26 @@ body {
 }
 .seat-in { animation: seat-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .seat-pop { animation: seat-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+/* The board is always landscape. On a portrait phone the whole stage is
+   turned sideways and fills the screen; the Back link returns to the app. */
+.portrait-only, .portrait-flex { display: none; }
+@media (orientation: portrait) {
+  .board-stage {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100dvw;
+    transform: rotate(90deg) translate(0, -100dvw);
+    background: var(--page);
+    z-index: 40;
+    overflow-y: auto;
+    padding-inline: 1rem;
+  }
+  .portrait-only { display: block; }
+  .portrait-flex { display: flex; }
+}
 .seat-ping { animation: seat-ping 1.8s ease-out infinite; }
 .line-in { stroke-opacity: 0.6; animation: line-in 0.5s ease-out both; }
 .live-dot { animation: live-dot 1.6s ease-in-out infinite; }

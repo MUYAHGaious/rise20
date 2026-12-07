@@ -1070,6 +1070,48 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/groups/current/seats/{seat_index}/confirm:
+    post:
+      operationId: confirmSeat
+      tags:
+      - groups
+      summary: The Legend confirms a pending member of their board from the seat
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: seat_index
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id008
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
   /api/v1/gifts/config:
     get:
       operationId: giftConfig

@@ -2,13 +2,14 @@
 
 import NumberFlow from "@number-flow/react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { components } from "@/lib/api/schema";
 import type { BoardView, MemberCard, SeatStatus, SeatView } from "@/lib/api/types";
 
 type ReviewTypeOut = components["schemas"]["ReviewType"];
 import { ROLE_LABEL, STATUS_LABEL, branchTiers, legendSeat, shortName } from "@/lib/board";
 import { SeatCircle } from "./SeatCircle";
+import { SeatButton } from "./SeatButton";
 import { MemberCardDialog } from "@/components/member-card/MemberCardDialog";
 import { ChatIcon, ChevronRightIcon, GridIcon, ListIcon } from "@/components/ui/icons";
 import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
@@ -24,105 +25,6 @@ type Props = {
   reviewTypes?: ReviewTypeOut[];
   canOpenReviews?: boolean;
 };
-
-/* Each branch draws three tier rows of fixed height, with a gap between rows
-   that holds the connector lines, so lines never cross a name. */
-const ROW = 100;
-const GAP = 36;
-const BRANCH_HEIGHT = ROW * 3 + GAP * 2;
-
-/** Right-angle connectors: down from the parent, across, down to each child. */
-function Connectors({ tiers }: { tiers: SeatView[][] }) {
-  const paths: { d: string; tier: number }[] = [];
-  for (let t = 0; t < tiers.length - 1; t++) {
-    const parents = tiers[t]?.length ?? 0;
-    const children = tiers[t + 1]?.length ?? 0;
-    const top = t * (ROW + GAP) + ROW + 4;
-    const bottom = (t + 1) * (ROW + GAP) - 4;
-    const mid = (top + bottom) / 2;
-    for (let c = 0; c < children; c++) {
-      const px = ((Math.floor(c / 2) + 0.5) / parents) * 100;
-      const cx = ((c + 0.5) / children) * 100;
-      paths.push({ d: `M${px} ${top}V${mid}H${cx}V${bottom}`, tier: t + 2 });
-    }
-  }
-  return (
-    <svg
-      className="pointer-events-none absolute inset-x-0 top-0 h-full w-full"
-      viewBox={`0 0 100 ${BRANCH_HEIGHT}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {paths.map((p, i) => (
-        <path
-          key={i}
-          d={p.d}
-          className="line-in"
-          style={{ animationDelay: `${p.tier * 140}ms` }}
-          fill="none"
-          stroke="var(--color-line-strong)"
-          strokeWidth={1.5}
-          strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
-    </svg>
-  );
-}
-
-/** Extra words for screen readers, after the visible initials, role and name. */
-function seatDetails(seat: SeatView, mine: boolean): string {
-  const where = seat.branch === "centre" ? "top of the board" : `${seat.branch} branch, ${seat.position} of ${seat.of}`;
-  const status = seat.review
-    ? `${seat.review.type_name}: ${STATUS_LABEL[seat.status].toLowerCase()}`
-    : STATUS_LABEL[seat.status];
-  return `, ${where}, ${status}${mine ? ", you" : ""}`;
-}
-
-function SeatButton({ seat, mine, onOpen }: { seat: SeatView; mine: boolean; onOpen: (s: SeatView, el: HTMLButtonElement) => void }) {
-  const occupied = seat.occupant !== null;
-  // The status this seat had when the page opened; a later change is a live update.
-  const [initialStatus] = useState(seat.status);
-  const nameLine = seat.occupant ? shortName(seat.occupant.display_name) : "Open";
-  const content = (
-    <>
-      {/* Keyed by status so a live change replays the pop animation. */}
-      <SeatCircle key={seat.status} seat={seat} size={seat.index === 1 ? "lg" : "md"} fresh={seat.status !== initialStatus} />
-      <span className={`mt-1.5 block max-w-full truncate text-[13px] leading-tight font-semibold ${occupied ? "text-fg" : "text-muted"}`}>
-        {nameLine}
-      </span>
-      <span className="block max-w-full truncate text-[11px] leading-tight text-muted">
-        {mine ? "You" : ROLE_LABEL[seat.role]}
-      </span>
-      <span className="sr-only">
-        {mine ? `, ${ROLE_LABEL[seat.role]}` : ""}
-        {seatDetails(seat, mine)}
-      </span>
-    </>
-  );
-  const base = "seat-in flex w-full min-w-11 max-w-[5.5rem] flex-col items-center rounded-2xl px-1 pb-1 text-center";
-  const style = { animationDelay: `${seat.tier * 140 + seat.position * 45}ms` };
-  if (!occupied) {
-    // Open seats reveal nothing and open nothing (PRD §7.1).
-    return (
-      <div role="img" aria-label={seat.accessible_label} className={base} style={style}>
-        {content}
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      data-seat={seat.index}
-      onClick={(e) => onOpen(seat, e.currentTarget)}
-      style={style}
-      className={`${base} cursor-pointer transition-colors hover:bg-ink ${mine ? "bg-gold/20 ring-1 ring-gold" : ""}`}
-    >
-      {content}
-    </button>
-  );
-}
 
 const STATUS_ORDER: SeatStatus[] = ["confirmed", "pending", "declined", "open"];
 const PANEL = "border-t border-line";
@@ -145,55 +47,47 @@ function sampleSeat(status: SeatStatus): SeatView {
 export function Board({ board, cards, chatHref, announcement = null, reviewTypes = [], canOpenReviews = false }: Props) {
   const [view, setView] = useState<"tree" | "list">("tree");
   const [card, setCard] = useState<MemberCard | null>(null);
+  const [cardSeat, setCardSeat] = useState<number | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const headingId = useId();
-  const scroller = useRef<HTMLDivElement>(null);
-  // On narrow screens the wide board starts centred on the Legend.
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [view]);
   const legend = legendSeat(board.seats);
   const filled = board.seats.filter((s) => s.occupant).length;
   const mine = board.seats.find((s) => s.index === board.my_seat_index) ?? null;
+  const iAmLegend = board.my_seat_index === 1;
   const count = (st: SeatStatus) => board.seats.filter((s) => s.status === st).length;
 
   function open(seat: SeatView, el: HTMLButtonElement) {
     opener.current = el;
+    setCardSeat(seat.index);
     setCard(cards[seat.index] ?? null);
   }
 
-  function renderBranch(branch: "left" | "right") {
+  /** One half of the wheel: Guide nearest the Legend, Builders next, Sparks outermost. */
+  function renderHalf(branch: "left" | "right") {
     const tiers = branchTiers(board.seats, branch);
-    const title = branch === "left" ? "Left branch" : "Right branch";
     const guide = tiers[0]?.[0]?.occupant;
     const branchFilled = tiers.flat().filter((s) => s.occupant).length;
+    // The left half reads outermost -> Legend; the right half mirrors it.
+    const columns = branch === "left" ? [...tiers].reverse() : tiers;
     return (
-      <section aria-labelledby={`${headingId}-${branch}`} className="border-t border-line px-2 pt-4 pb-5">
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-2 px-3">
-          <h3 id={`${headingId}-${branch}`} className="font-display text-base font-semibold tracking-tight">
-            {title}
-          </h3>
-          <p className="text-xs text-muted">
-            {guide ? `Led by ${shortName(guide.display_name)}, ` : ""}
-            {branchFilled} of 7 filled
-          </p>
-        </div>
-        <div className="relative" style={{ height: BRANCH_HEIGHT }}>
-          <Connectors tiers={tiers} />
-          <ol className="relative grid h-full" style={{ gridTemplateRows: `repeat(3, ${ROW}px)`, rowGap: GAP }}>
-            {tiers.map((tier, t) => (
-              <li key={t} aria-label={`${ROLE_LABEL[tier[0]?.role ?? "spark"]}s`}>
-                <ul className="grid h-full items-start justify-items-center" style={{ gridTemplateColumns: `repeat(${tier.length}, minmax(0, 1fr))` }}>
-                  {tier.map((s) => (
-                    <li key={s.index} className="flex w-full justify-center">
-                      <SeatButton seat={s} mine={s.index === board.my_seat_index} onOpen={open} />
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
+      <section aria-labelledby={`${headingId}-${branch}`} className="min-w-0 flex-1">
+        <h3 id={`${headingId}-${branch}`} className="sr-only">
+          {branch === "left" ? "Left branch" : "Right branch"}
+        </h3>
+        <p className="mb-1 text-center text-[11px] text-muted">
+          {guide ? `Led by ${shortName(guide.display_name)} · ` : ""}
+          {branchFilled} of 7
+        </p>
+        <div className="grid grid-cols-3 items-center gap-x-1">
+          {columns.map((tier, t) => (
+            <ul key={t} aria-label={`${ROLE_LABEL[tier[0]?.role ?? "spark"]}s`} className="grid justify-items-center gap-y-2 py-1">
+              {tier.map((s) => (
+                <li key={s.index} className="flex w-full justify-center">
+                  <SeatButton seat={s} mine={s.index === board.my_seat_index} onOpen={open} />
+                </li>
+              ))}
+            </ul>
+          ))}
         </div>
       </section>
     );
@@ -201,7 +95,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
 
   return (
     <section aria-labelledby={headingId} className="grid gap-5 lg:gap-6">
-      {/* Summary header: the strong element of this page */}
+      {/* Summary header */}
       <div className="relative">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -250,28 +144,28 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
         </div>
       </div>
 
-      {/* The board itself */}
-      <div className={`min-w-0 pt-6 ${PANEL}`}>
+      {/* The wheel: Legend in the middle, one branch on each side. Always landscape;
+          on a portrait phone the stage is turned sideways by CSS (.board-stage). */}
+      <div className={`board-stage min-w-0 pt-6 ${PANEL}`}>
         <div role="status" className={announcement ? "toast-in mx-auto mb-3 flex w-fit items-center gap-3 rounded-full bg-navy py-1.5 pr-5 pl-2 text-sm font-medium text-white" : "sr-only"}>
           {announcement ? <LottiePlayer name="medal" className="size-10 shrink-0" /> : null}
           {announcement ?? ""}
         </div>
         {view === "tree" ? (
-          <div ref={scroller} className="-mx-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0" tabIndex={0} role="region" aria-label="Board, scrolls sideways on small screens">
-          <p className="mb-2 text-center text-xs text-muted md:hidden">Swipe sideways to see the whole board</p>
-          <div className="@container min-w-[41rem]">
-            <div className="flex flex-col items-center pt-2">
-              <SeatButton seat={legend} mine={legend.index === board.my_seat_index} onOpen={open} />
+          <div className="overflow-x-auto pb-2" role="region" aria-label="Board wheel" tabIndex={0}>
+            <div className="portrait-flex mb-1 justify-start px-1">
+              <Link href="/home" className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-muted hover:text-fg">
+                <ChevronRightIcon size={16} className="rotate-180" /> Back
+              </Link>
             </div>
-            {/* Legend down to the two Guides, drawn only when the branches sit side by side. */}
-            <svg className="mx-auto hidden h-7 w-1/2 @min-[33rem]:block" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-              <path d="M50 0V12M0 28V12H100V28" fill="none" stroke="var(--color-line-strong)" strokeOpacity={0.6} strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-            </svg>
-            <div className="mt-4 grid gap-3 @min-[33rem]:mt-0 @min-[33rem]:grid-cols-2 @min-[52rem]:gap-5">
-              {renderBranch("left")}
-              {renderBranch("right")}
+            <p className="portrait-only mb-2 text-center text-xs text-muted">The board is sideways — tap Back to return</p>
+            <div className="mx-auto flex min-w-[40rem] max-w-3xl items-center gap-2 py-2">
+              {renderHalf("left")}
+              <div className="flex shrink-0 flex-col items-center px-1">
+                <SeatButton seat={legend} mine={legend.index === board.my_seat_index} onOpen={open} />
+              </div>
+              {renderHalf("right")}
             </div>
-          </div>
           </div>
         ) : (
           <BoardList board={board} onOpen={open} />
@@ -339,6 +233,8 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
         viewerId={mine?.occupant?.member_id}
         reviewTypes={reviewTypes}
         canOpenReviews={canOpenReviews}
+        canConfirmSeat={iAmLegend}
+        seatIndex={cardSeat}
         onClose={() => {
           setCard(null);
           opener.current?.focus();

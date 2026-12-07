@@ -55,6 +55,14 @@ def seat_user(db: Session, group_id: uuid.UUID, seat_index: int) -> uuid.UUID | 
     ).scalar_one_or_none()
 
 
+def seat_status(db: Session, group_id: uuid.UUID, seat_index: int) -> str:
+    return db.execute(
+        select(GroupPosition.status).where(
+            GroupPosition.group_id == group_id, GroupPosition.seat_index == seat_index
+        )
+    ).scalar_one()
+
+
 def make_moderator(api: Api, db: Session, email: str) -> None:
     db.execute(update(User).where(User.email == email).values(role="moderator"))
     db.commit()
@@ -302,6 +310,63 @@ def test_a_newcomer_takes_a_builder_seat_when_the_sparks_are_full(api: Api, db: 
     token = api.link_token(joined["email"])
     assert api.client.post("/api/v1/auth/verify-email", json={"token": token}).status_code == 200
     assert seat_user(db, group, 4) == user_id(db, joined["email"])  # lowest open Builder seat
+
+
+def test_a_newcomer_joins_the_inviters_branch(api: Api, db: Session) -> None:
+    """An invitee follows their inviter's side: right stays right, left stays left."""
+    legend = register_and_verify(api)
+    host = register_and_verify(api)  # a Builder on the right branch (seat 6)
+    group = make_board(db, {1: legend["email"], 6: host["email"]})
+    host_id = user_id(db, host["email"])
+
+    joined = register_and_verify(api, invitation_token=new_invitation(api, inviter=host_id))
+    assert seat_user(db, group, 12) == user_id(db, joined["email"])  # right Spark, not 8
+
+    other = register_and_verify(api)  # a Builder on the left branch (seat 4)
+    db.execute(
+        update(GroupPosition)
+        .where(GroupPosition.group_id == group, GroupPosition.seat_index == 4)
+        .values(user_id=user_id(db, other["email"]), status="confirmed")
+    )
+    db.commit()
+    left_join = register_and_verify(
+        api, invitation_token=new_invitation(api, inviter=user_id(db, other["email"]))
+    )
+    assert seat_user(db, group, 8) == user_id(db, left_join["email"])  # left Spark
+
+
+def test_a_newcomer_crosses_branches_when_the_inviters_side_is_full(api: Api, db: Session) -> None:
+    """When every right Spark is taken, the next right-side invitee takes a left Spark."""
+    legend = register_and_verify(api)
+    host = register_and_verify(api)
+    right_sparks = [register_and_verify(api)["email"] for _ in range(4)]
+    group = make_board(
+        db,
+        {1: legend["email"], 6: host["email"], **{i + 12: e for i, e in enumerate(right_sparks)}},
+    )
+    joined = register_and_verify(
+        api, invitation_token=new_invitation(api, inviter=user_id(db, host["email"]))
+    )
+    assert seat_user(db, group, 8) == user_id(db, joined["email"])  # lowest left Spark
+
+
+def test_the_legend_confirms_a_pending_seat_from_the_board(api: Api, db: Session) -> None:
+    """Seat 1 confirms a pending member with one call; others may not."""
+    legend = register_and_verify(api)
+    spark = register_and_verify(api)
+    builder = register_and_verify(api)
+    group = make_board(db, {1: legend["email"], 4: builder["email"], 8: spark["email"]})
+    assert seat_user(db, group, 8) == user_id(db, spark["email"])
+
+    sign_in(api, builder)  # a Builder is not the Legend
+    assert api.client.post("/api/v1/groups/current/seats/8/confirm").status_code == 403
+
+    sign_in(api, legend)
+    res = api.client.post("/api/v1/groups/current/seats/8/confirm")
+    assert res.status_code == 200
+    assert seat_status(db, group, 8) == "confirmed"
+    # Confirming twice is refused.
+    assert api.client.post("/api/v1/groups/current/seats/8/confirm").status_code == 409
 
 
 def test_a_member_with_no_upline_board_stays_unseated(api: Api, db: Session) -> None:

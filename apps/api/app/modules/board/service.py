@@ -364,9 +364,13 @@ def apply_assignment(
     )
 
 
-def _open_join_seat(db: Session, group_id: uuid.UUID) -> int | None:
-    """The seat a newcomer takes: the lowest open Spark seat (8-15), or, when
-    every Spark seat is taken, the lowest open Builder seat (4-7)."""
+def _open_join_seat(db: Session, group_id: uuid.UUID, branch: str | None = None) -> int | None:
+    """The seat a newcomer takes: an open Spark seat on the branch they follow
+    (their inviter's side), then the other branch's Sparks, then open Builder
+    seats the same way. `branch` is "left"/"right", or None for no preference.
+
+    Branches by index: Sparks 8-11 left and 12-15 right; Builders 4-5 left and 6-7 right.
+    """
     rows = db.execute(
         select(GroupPosition.seat_index)
         .where(
@@ -375,7 +379,11 @@ def _open_join_seat(db: Session, group_id: uuid.UUID) -> int | None:
             GroupPosition.seat_index >= 4,
         )
         .order_by(
-            case((GroupPosition.seat_index >= 8, 0), else_=1),
+            case((GroupPosition.seat_index >= 8, 0), else_=1),  # Sparks before Builders
+            case(
+                (GroupPosition.seat_index.in_([8, 9, 10, 11, 4, 5]), 0 if branch != "right" else 1),
+                else_=1 if branch != "right" else 0,
+            ),  # the inviter's branch first
             GroupPosition.seat_index,
         )
     ).scalars()
@@ -386,27 +394,30 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
     """Seat a newly confirmed member on a board without staff action.
 
     An invited member joins the board of the member who invited them (their
-    upline), taking the lowest open Spark seat; once all Spark seats are
-    taken they take the lowest open Builder seat. A member with no upline, or
-    whose upline sits on no active board, stays unseated for staff to place.
-    Returns True when the member was seated; nobody is ever seated twice.
+    upline), on the upline's side of the board: Sparks first, then Builders;
+    when the upline's branch is full the other branch takes them. A member
+    with no upline, or whose upline sits on no active board with room, stays
+    unseated for staff to place. Returns True when the member was seated;
+    nobody is ever seated twice.
     """
     already = db.execute(
         select(GroupPosition.id).where(GroupPosition.user_id == user.id)
     ).scalar_one_or_none()
     if already is not None or user.upline_user_id is None:
         return False
-    group_id = db.execute(
-        select(GroupPosition.group_id)
+    upline_row = db.execute(
+        select(GroupPosition.group_id, GroupPosition.seat_index)
         .join(CommunityGroup, CommunityGroup.id == GroupPosition.group_id)
         .where(
             GroupPosition.user_id == user.upline_user_id,
             CommunityGroup.status == "active",
         )
-    ).scalar_one_or_none()
-    if group_id is None:
+    ).first()
+    if upline_row is None:
         return False
-    seat_index = _open_join_seat(db, group_id)
+    group_id, upline_seat_index = upline_row
+    branch = seat(upline_seat_index).branch if upline_seat_index != 1 else None
+    seat_index = _open_join_seat(db, group_id, branch)
     if seat_index is None:
         return False  # upline's board is full: staff places the member
     apply_assignment(
