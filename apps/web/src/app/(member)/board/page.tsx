@@ -55,7 +55,8 @@ export default async function BoardPage() {
     <>
       <h1 className="sr-only">My Board</h1>
       <BoardPoller />
-      <div className="mb-3 flex justify-end">
+      {/* Hidden in portrait: the rotated board stage covers it; the stage has its own. */}
+      <div className="portrait-hidden mb-3 flex justify-end">
         <ShareBoardLink groupId={board.group.id} />
       </div>
       <Board board={board} cards={cards} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={staff} />

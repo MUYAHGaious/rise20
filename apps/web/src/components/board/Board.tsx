@@ -10,6 +10,7 @@ type ReviewTypeOut = components["schemas"]["ReviewType"];
 import { ROLE_LABEL, STATUS_LABEL, branchTiers, legendSeat, shortName } from "@/lib/board";
 import { SeatCircle } from "./SeatCircle";
 import { SeatButton } from "./SeatButton";
+import { ShareBoardLink } from "./ShareBoardLink";
 import { MemberCardDialog } from "@/components/member-card/MemberCardDialog";
 import { ChatIcon, ChevronRightIcon, GridIcon, ListIcon } from "@/components/ui/icons";
 import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
@@ -153,10 +154,11 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
         </div>
         {view === "tree" ? (
           <div className="min-h-0 flex-1 overflow-auto pb-2" role="region" aria-label="Board wheel" tabIndex={0}>
-            <div className="portrait-flex mb-1 justify-start px-1">
+            <div className="portrait-flex mb-1 items-center justify-between px-1">
               <Link href="/home" className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-muted hover:text-fg">
                 <ChevronRightIcon size={16} className="rotate-180" /> Back
               </Link>
+              <ShareBoardLink groupId={board.group.id} />
             </div>
             <p className="portrait-only mb-2 text-center text-xs text-muted">The board is sideways — tap Back to return</p>
             <div className="board-wheel flex items-center gap-2 py-2 pt-7">
