@@ -5,6 +5,7 @@ import { BoardPoller } from "@/components/board/BoardPoller";
 import { GiftLedger } from "@/components/board/GiftLedger";
 import { ProgressionMeter } from "@/components/board/ProgressionMeter";
 import { ReviewQueue } from "@/components/board/ReviewQueue";
+import { ShareBoardLink } from "@/components/board/ShareBoardLink";
 import { SplitBoardButton } from "@/components/board/SplitBoardButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { buttonSecondary } from "@/components/ui/layout";
@@ -54,6 +55,9 @@ export default async function BoardPage() {
     <>
       <h1 className="sr-only">My Board</h1>
       <BoardPoller />
+      <div className="mb-3 flex justify-end">
+        <ShareBoardLink groupId={board.group.id} />
+      </div>
       <Board board={board} cards={cards} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={staff} />
       <ProgressionMeter seats={board.seats} />
       {staff ? <SplitBoardButton groupId={board.group.id} /> : null}

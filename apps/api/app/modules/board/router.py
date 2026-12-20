@@ -42,6 +42,7 @@ from app.modules.board.service import (
     group_or_404,
     is_reviewer,
     member_card,
+    public_board,
     require_view,
     seat_of,
 )
@@ -73,6 +74,7 @@ from app.schemas.board import (
     LevelChange,
     MemberCard,
     PositionList,
+    PublicBoardView,
     ReviewTypeList,
     StatusReviewCreate,
     StatusReviewDecision,
@@ -100,6 +102,17 @@ def current_board(current: Member, db: Db) -> BoardView:
 @router.get("/groups/{group_id}", response_model=BoardView, operation_id="getBoard")
 def get_board(group_id: uuid.UUID, current: Member, db: Db) -> BoardView:
     return board_view(db, require_view(db, current.user, group_id), current.user)
+
+
+@router.get(
+    "/boards/{group_id}",
+    response_model=PublicBoardView,
+    operation_id="getPublicBoard",
+    tags=["boards"],
+)
+def public_board_route(group_id: uuid.UUID, db: Db) -> PublicBoardView:
+    """A board for a share link: anyone with the link may look, no sign-in."""
+    return public_board(db, group_or_404(db, group_id))
 
 
 @router.get(

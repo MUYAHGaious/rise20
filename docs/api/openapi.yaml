@@ -21,6 +21,7 @@ servers:
 tags:
 - name: admin
 - name: auth
+- name: boards
 - name: chat
 - name: community
 - name: dashboard
@@ -901,6 +902,37 @@ paths:
           content:
             application/json:
               schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/boards/{group_id}:
+    get:
+      operationId: getPublicBoard
+      tags:
+      - boards
+      summary: A board through a share link
+      description: 'The board anyone with the link may see: seats, roles and display names only. No contact
+        details, no reviews, no sign-in.
+
+
+        **Access:** Anyone.'
+      x-rise20-access: public
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicBoardView'
         '404':
           description: Not found, or not visible to you
           content:
@@ -7012,6 +7044,94 @@ components:
       - items
       - next_cursor
       title: ProposalPage
+      type: object
+    PublicBoardView:
+      description: 'A board for a share link: no reviews, no contact details, no viewer.'
+      properties:
+        group:
+          $ref: '#/components/schemas/GroupRef'
+        seats:
+          items:
+            $ref: '#/components/schemas/PublicSeatView'
+          maxItems: 15
+          minItems: 15
+          title: Seats
+          type: array
+        filled:
+          maximum: 15
+          minimum: 0
+          title: Filled
+          type: integer
+        confirmed:
+          maximum: 15
+          minimum: 0
+          title: Confirmed
+          type: integer
+      required:
+      - group
+      - seats
+      - filled
+      - confirmed
+      title: PublicBoardView
+      type: object
+    PublicSeatView:
+      description: 'One seat as a visitor sees it: initials and role, nothing private.'
+      properties:
+        index:
+          maximum: 15
+          minimum: 1
+          title: Index
+          type: integer
+        role:
+          $ref: '#/components/schemas/Role'
+        branch:
+          $ref: '#/components/schemas/Branch'
+        tier:
+          maximum: 3
+          minimum: 0
+          title: Tier
+          type: integer
+        position:
+          description: Position within this branch and tier.
+          maximum: 4
+          minimum: 1
+          title: Position
+          type: integer
+        of:
+          description: Seats in this branch and tier.
+          maximum: 4
+          minimum: 1
+          title: Of
+          type: integer
+        status:
+          enum:
+          - open
+          - pending
+          - confirmed
+          - declined
+          title: Status
+          type: string
+        occupant:
+          anyOf:
+          - $ref: '#/components/schemas/MemberRef'
+          - type: 'null'
+          description: Absent for an open seat.
+        accessible_label:
+          examples:
+          - 'Left branch, Spark 2 of 4: Marie D. (MD), Pending'
+          title: Accessible Label
+          type: string
+      required:
+      - index
+      - role
+      - branch
+      - tier
+      - position
+      - of
+      - status
+      - occupant
+      - accessible_label
+      title: PublicSeatView
       type: object
     ReadMarker:
       additionalProperties: false

@@ -406,6 +406,20 @@ ROUTES: tuple[RouteSpec, ...] = (
     ),
     _r(
         "get",
+        "/boards/{group_id}",
+        "getPublicBoard",
+        "boards",
+        "A board through a share link",
+        "public",
+        b.PublicBoardView,
+        errors=(404,),
+        description=(
+            "The board anyone with the link may see: seats, roles and display names only. "
+            "No contact details, no reviews, no sign-in."
+        ),
+    ),
+    _r(
+        "get",
         "/groups/{group_id}/positions",
         "listPositions",
         "groups",

@@ -594,6 +594,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/boards/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A board through a share link
+         * @description The board anyone with the link may see: seats, roles and display names only. No contact details, no reviews, no sign-in.
+         *
+         *     **Access:** Anyone.
+         */
+        get: operations["getPublicBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/{group_id}/positions": {
         parameters: {
             query?: never;
@@ -3483,6 +3505,53 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /**
+         * PublicBoardView
+         * @description A board for a share link: no reviews, no contact details, no viewer.
+         */
+        PublicBoardView: {
+            group: components["schemas"]["GroupRef"];
+            /** Seats */
+            seats: components["schemas"]["PublicSeatView"][];
+            /** Filled */
+            filled: number;
+            /** Confirmed */
+            confirmed: number;
+        };
+        /**
+         * PublicSeatView
+         * @description One seat as a visitor sees it: initials and role, nothing private.
+         */
+        PublicSeatView: {
+            /** Index */
+            index: number;
+            role: components["schemas"]["Role"];
+            branch: components["schemas"]["Branch"];
+            /** Tier */
+            tier: number;
+            /**
+             * Position
+             * @description Position within this branch and tier.
+             */
+            position: number;
+            /**
+             * Of
+             * @description Seats in this branch and tier.
+             */
+            of: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "pending" | "confirmed" | "declined";
+            /** @description Absent for an open seat. */
+            occupant: components["schemas"]["MemberRef"] | null;
+            /**
+             * Accessible Label
+             * @example Left branch, Spark 2 of 4: Marie D. (MD), Pending
+             */
+            accessible_label: string;
+        };
         /** ReadMarker */
         ReadMarker: {
             /** Last Read Seq */
@@ -5069,6 +5138,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPublicBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBoardView"];
                 };
             };
             /** @description Not found, or not visible to you */

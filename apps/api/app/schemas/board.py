@@ -71,6 +71,29 @@ class BoardView(ResponseModel):
     my_seat_index: int | None = Field(ge=1, le=15)
 
 
+class PublicSeatView(ResponseModel):
+    """One seat as a visitor sees it: initials and role, nothing private."""
+
+    index: int = Field(ge=1, le=15)
+    role: Role
+    branch: Branch
+    tier: int = Field(ge=0, le=3)
+    position: int = Field(ge=1, le=4, description="Position within this branch and tier.")
+    of: int = Field(ge=1, le=4, description="Seats in this branch and tier.")
+    status: SeatStatus
+    occupant: MemberRef | None = Field(description="Absent for an open seat.")
+    accessible_label: str = Field(examples=["Left branch, Spark 2 of 4: Marie D. (MD), Pending"])
+
+
+class PublicBoardView(ResponseModel):
+    """A board for a share link: no reviews, no contact details, no viewer."""
+
+    group: GroupRef
+    seats: list[PublicSeatView] = Field(min_length=15, max_length=15)
+    filled: int = Field(ge=0, le=15)
+    confirmed: int = Field(ge=0, le=15)
+
+
 class PositionList(ResponseModel):
     items: list[SeatView]
 

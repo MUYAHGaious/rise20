@@ -26,7 +26,15 @@ from app.domain.initials import initials
 from app.errors import ApiError
 from app.modules.common import group_ref, member_ref, users_by_id
 from app.modules.notifications.service import notify
-from app.schemas.board import BoardView, MemberCard, MemberContact, SeatReview, SeatView
+from app.schemas.board import (
+    BoardView,
+    MemberCard,
+    MemberContact,
+    PublicBoardView,
+    PublicSeatView,
+    SeatReview,
+    SeatView,
+)
 from app.security.crypto import decrypt
 from app.security.phones import display_phone, whatsapp_url
 from app.security.sessions import STAFF, now
@@ -150,6 +158,47 @@ def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
             )
         )
     return BoardView(group=group_ref(db, group), seats=seats, my_seat_index=mine)
+
+
+def public_board(db: Session, group: CommunityGroup) -> PublicBoardView:
+    """The board for a share link: what any visitor may see, with no session.
+
+    Only the minimum projection (display name and initials) is exposed;
+    contact details and reviews never leave the member views.
+    """
+    positions = list(
+        db.execute(
+            select(GroupPosition)
+            .where(GroupPosition.group_id == group.id)
+            .order_by(GroupPosition.seat_index)
+        ).scalars()
+    )
+    users = users_by_id(db, {p.user_id for p in positions if p.user_id})
+    seats: list[PublicSeatView] = []
+    filled = confirmed = 0
+    for p in positions:
+        s = seat(p.seat_index)
+        occupant = users.get(p.user_id) if p.user_id else None
+        if occupant is not None:
+            filled += 1
+            if p.status == "confirmed":
+                confirmed += 1
+        seats.append(
+            PublicSeatView(
+                index=p.seat_index,
+                role=s.role,
+                branch=s.branch,
+                tier=s.tier,
+                position=s.position,
+                of=s.of,
+                status=p.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+                occupant=member_ref(occupant) if occupant else None,
+                accessible_label=seat_label(p.seat_index, occupant, p.status, None),
+            )
+        )
+    return PublicBoardView(
+        group=group_ref(db, group), seats=seats, filled=filled, confirmed=confirmed
+    )
 
 
 # ---------------------------------------------------------------- member card
