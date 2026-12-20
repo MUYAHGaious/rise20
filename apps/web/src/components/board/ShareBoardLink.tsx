@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CheckIcon, InviteIcon } from "@/components/ui/icons";
 
 /** Copies the public share link for this board; works without a session on the other end. */
 export function ShareBoardLink({ groupId }: { groupId: string }) {
@@ -29,8 +30,9 @@ export function ShareBoardLink({ groupId }: { groupId: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ring-1 ring-line text-muted transition-colors hover:text-fg"
+      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-navy px-5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
     >
+      {copied ? <CheckIcon size={16} /> : <InviteIcon size={16} />}
       {copied ? "Link copied" : "Share board"}
     </button>
   );
