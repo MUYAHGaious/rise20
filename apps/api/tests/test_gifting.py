@@ -89,7 +89,7 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
     sign_in(api, admin)
 
     # The split vacates the old board, so read the old occupants first.
-    expected = {i: seat_user(db, group, i) for i in (2, 4, 5, 8, 11)}
+    expected = {i: seat_user(db, group, i) for i in (1, 2, 4, 5, 8, 11)}
 
     response = api.client.post(f"/api/v1/groups/{group}/split")
     assert response.status_code == 200, response.text
@@ -111,13 +111,15 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
         assert sorted(successors) == ["GENESIS Left", "GENESIS Right"]
 
     # Left board: Legend = old Guide (seat 2), Guides = old Builders (4, 5),
-    # Builders = old Sparks (8-11), Spark seats open.
+    # Builders = old Sparks (8-11), Spark seat 8 = the old Legend stepping down,
+    # the rest of the Spark seats open.
     assert left["seats"][0]["occupant"]["member_id"] == str(expected[2])
     assert left["seats"][1]["occupant"]["member_id"] == str(expected[4])
     assert left["seats"][2]["occupant"]["member_id"] == str(expected[5])
     assert left["seats"][3]["occupant"]["member_id"] == str(expected[8])
     assert left["seats"][6]["occupant"]["member_id"] == str(expected[11])
-    assert left["seats"][7]["occupant"] is None
+    assert left["seats"][7]["occupant"]["member_id"] == str(expected[1])
+    assert left["seats"][8]["occupant"] is None
 
 
 def test_a_board_that_is_not_full_cannot_split(api: Api, db: Session) -> None:

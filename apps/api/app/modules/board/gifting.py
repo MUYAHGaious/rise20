@@ -2,7 +2,8 @@
 
 The board is a 15-seat structure (see `app.domain.board`). When a board is full
 an administrator splits it into two new boards at the next level, moving Guides
-to Legend, Builders to Guide and Sparks to Builder, without anyone acting. At
+to Legend, Builders to Guide and Sparks to Builder, while the Legend steps down
+to a Spark on the left board - without anyone acting. At
 APEX, the final board, a full board is completed instead of split (brief §12).
 
 Gifts are tracked separately from progression (brief §7): a Spark records a
@@ -316,7 +317,8 @@ def split_board(
     - Old Guides (seats 2-3) → new Legends (seat 1 on each new board)
     - Old Builders (seats 4-7) → new Guides (seats 2-3 on each new board)
     - Old Sparks (seats 8-15) → new Builders (seats 4-7 on each new board)
-    - New Spark seats (8-15) are open
+    - The old Legend (seat 1) steps down to a Spark (seat 8 on the left board)
+    - The remaining Spark seats (9-15) are open
 
     Returns the left and right successor groups.
     """
@@ -358,6 +360,11 @@ def split_board(
     )
 
     # Collect members by their old role, keeping user_id for later.
+    old_legend = [
+        (p.seat_index, p.user_id)
+        for p in positions
+        if p.seat_index in LEGEND_SEATS and p.user_id is not None
+    ]
     old_guides = [
         (p.seat_index, p.user_id)
         for p in positions
@@ -399,6 +406,10 @@ def split_board(
         target = left if i < NEW_BUILDER_SEATS else right
         new_seat = 4 + (i % NEW_BUILDER_SEATS)
         _assign(db, target.id, user_id, new_seat, actor, level, next_level)
+
+    # The old Legend steps down: a Spark (seat 8) on the left board.
+    for _seat, user_id in old_legend:
+        _assign(db, left.id, user_id, 8, actor, level, next_level)
 
     # Mark the old board as archived.
     group.status = "archived"

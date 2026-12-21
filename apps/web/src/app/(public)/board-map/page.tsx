@@ -1,0 +1,92 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Board split map" };
+
+const ROLE_STYLE: Record<string, string> = {
+  Legend: "bg-navy text-white ring-navy",
+  Guide: "bg-gold text-on-gold ring-gold",
+  Builder: "bg-panel text-fg ring-line-strong",
+  Spark: "bg-panel-raised text-muted ring-line",
+};
+
+/** One numbered seat. */
+function MapSeat({ n, role }: { n: number; role: keyof typeof ROLE_STYLE }) {
+  return (
+    <li className="flex flex-col items-center gap-1">
+      <span
+        className={`flex size-11 items-center justify-center rounded-full text-base font-bold ring-2 ${ROLE_STYLE[role]}`}
+      >
+        {n}
+      </span>
+      <span className="text-[9px] uppercase tracking-wide text-muted">{role}</span>
+    </li>
+  );
+}
+
+/** A tier column: seats stacked vertically, like the real board. */
+function Column({ seats, role }: { seats: number[]; role: keyof typeof ROLE_STYLE }) {
+  return (
+    <ul className="grid justify-items-center gap-y-3">
+      {seats.map((n) => (
+        <MapSeat key={n} n={n} role={role} />
+      ))}
+    </ul>
+  );
+}
+
+const RULES: { from: string; to: string }[] = [
+  { from: "Seats 2–3 (Guides)", to: "become the NEW Legends — seat 1 on each new board" },
+  { from: "Seats 4–7 (Builders)", to: "become the NEW Guides — seats 2–3 on each new board" },
+  { from: "Seats 8–15 (Sparks)", to: "become the NEW Builders — seats 4–7 on each new board" },
+  { from: "Seat 1 (Legend)", to: "steps down to a Spark (seat 8) on the left board" },
+  { from: "Spark seats 9–15", to: "start open on the new boards" },
+];
+
+export default function BoardMapPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-10">
+      <h1 className="text-2xl font-bold text-fg">Board split map</h1>
+      <p className="mt-1 text-sm text-muted">
+        The same layout as the live board, landscape, with every seat number. Legend in the
+        middle, each branch spreading outward: Guide, Builders, Sparks.
+      </p>
+
+      <section
+        aria-label="The 15 seats"
+        className="mt-8 overflow-x-auto rounded-2xl border border-line bg-surface p-6"
+      >
+        <div className="grid min-w-[560px] grid-cols-[1fr_1fr_1fr_auto_1fr_1fr_1fr] items-center gap-x-2">
+          {/* Left branch, outermost first (as on the live board) */}
+          <Column seats={[8, 9, 10, 11]} role="Spark" />
+          <Column seats={[4, 5]} role="Builder" />
+          <Column seats={[2]} role="Guide" />
+          {/* Legend in the centre */}
+          <div className="px-3">
+            <MapSeat n={1} role="Legend" />
+          </div>
+          {/* Right branch, Legend outward */}
+          <Column seats={[3]} role="Guide" />
+          <Column seats={[6, 7]} role="Builder" />
+          <Column seats={[12, 13, 14, 15]} role="Spark" />
+        </div>
+        <p className="mt-4 text-center text-xs text-muted">
+          ← Left branch: Sparks 8–11, Builders 4–5, Guide 2 · Legend 1 · Right branch: Guide 3,
+          Builders 6–7, Sparks 12–15 →
+        </p>
+      </section>
+
+      <section aria-label="Split rule" className="mt-6">
+        <h2 className="text-lg font-semibold text-fg">Current split rule</h2>
+        <ul className="mt-3 space-y-2">
+          {RULES.map((r) => (
+            <li key={r.from} className="flex items-baseline gap-2 text-sm">
+              <span className="font-semibold text-navy">{r.from}</span>
+              <span aria-hidden>→</span>
+              <span className="text-muted">{r.to}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}
