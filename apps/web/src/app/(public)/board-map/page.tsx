@@ -44,9 +44,9 @@ const RULES: { from: string; to: string }[] = [
   { from: "Sparks (8–11 or 12–15)", to: "become the NEW Builders — seats 4–7 on the new board" },
   {
     from: "Seat 1 (Legend)",
-    to: "stays on the original board until both sides have split, then steps down to Spark seat 8 on the new board",
+    to: "stays on the original board until both sides have split, then receives an Accept / Decline popup to join the next upgraded board",
   },
-  { from: "Spark seats 8–15", to: "start open on each new board (seat 8 holds the Legend once both sides split)" },
+  { from: "Spark seats 8–15", to: "start open on each new board" },
 ];
 
 export default function BoardMapPage() {

@@ -473,6 +473,27 @@ ROUTES: tuple[RouteSpec, ...] = (
         b.BoardView,
         errors=(401, 403, 404, 409),
     ),
+    _r(
+        "get",
+        "/board-upgrades/pending",
+        "getPendingBoardUpgrade",
+        "groups",
+        "The Legend's pending invitation to join the next upgraded board",
+        "member",
+        b.PendingBoardUpgrade,
+        errors=(401,),
+    ),
+    _r(
+        "post",
+        "/board-upgrades/{offer_id}/decision",
+        "decideBoardUpgrade",
+        "groups",
+        "Accept or decline joining the next upgraded board",
+        "member",
+        b.BoardUpgradeOfferOut,
+        request=b.BoardUpgradeDecision,
+        errors=(401, 404, 409, 422),
+    ),
     # ------------------------------------------------------------ gifts (gifting-board brief §6-§8)
     _r(
         "get",

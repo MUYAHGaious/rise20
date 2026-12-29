@@ -7,7 +7,6 @@ const STAGE_TOTAL: Record<(typeof STAGES)[number], number> = { spark: 8, builder
 
 /**
  * How far this board has progressed: confirmed members per stage.
- * Either side splits as soon as its 4 Sparks are confirmed (PRD §10).
  */
 export function ProgressionMeter({ seats }: { seats: readonly SeatView[] }) {
   const counts = Object.fromEntries(
@@ -16,18 +15,6 @@ export function ProgressionMeter({ seats }: { seats: readonly SeatView[] }) {
       seats.filter((s) => s.role === stage && s.status === "confirmed").length,
     ]),
   ) as Record<(typeof STAGES)[number], number>;
-  const leftSparksDone =
-    seats.filter((s) => s.role === "spark" && s.branch === "left" && s.status === "confirmed").length === 4;
-  const rightSparksDone =
-    seats.filter((s) => s.role === "spark" && s.branch === "right" && s.status === "confirmed").length === 4;
-  const readinessMessage =
-    leftSparksDone && rightSparksDone
-      ? "Every Spark is confirmed — this board is ready to split into two at the next level."
-      : leftSparksDone
-        ? "Left side Sparks are confirmed — the left side is ready to split without waiting for the right."
-        : rightSparksDone
-          ? "Right side Sparks are confirmed — the right side is ready to split without waiting for the left."
-          : null;
   return (
     <section aria-label="Board progression" className="mt-6">
       <h3 className="font-display text-lg font-semibold tracking-tight">Progression</h3>
@@ -55,11 +42,6 @@ export function ProgressionMeter({ seats }: { seats: readonly SeatView[] }) {
           );
         })}
       </ol>
-      {readinessMessage ? (
-        <p className="mt-3 rounded-full bg-gold/15 px-4 py-2 text-sm font-medium text-fg ring-1 ring-gold">
-          {readinessMessage}
-        </p>
-      ) : null}
     </section>
   );
 }

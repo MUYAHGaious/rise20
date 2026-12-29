@@ -7,7 +7,13 @@ from typing import Literal
 from pydantic import Field
 
 from app.domain.board import Branch, Role
-from app.domain.vocab import AccountStatus, GiftStatus, ReviewStatus, SeatStatus
+from app.domain.vocab import (
+    AccountStatus,
+    GiftStatus,
+    ReviewStatus,
+    SeatStatus,
+    UpgradeOfferStatus,
+)
 from app.schemas.common import (
     GroupRef,
     Initials,
@@ -207,6 +213,23 @@ class StatusReviewQuery(RequestModel):
     group_id: uuid.UUID | None = None
     cursor: str | None = Field(default=None, max_length=200)
     limit: int = Field(default=20, ge=1, le=100)
+
+
+class BoardUpgradeOfferOut(ResponseModel):
+    id: uuid.UUID
+    from_board_name: str
+    target_board: GroupRef
+    status: UpgradeOfferStatus
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class PendingBoardUpgrade(ResponseModel):
+    offer: BoardUpgradeOfferOut | None
+
+
+class BoardUpgradeDecision(RequestModel):
+    decision: Literal["accept", "decline"]
 
 
 # ---------------------------------------------------------------- gifts

@@ -1144,6 +1144,78 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/board-upgrades/pending:
+    get:
+      operationId: getPendingBoardUpgrade
+      tags:
+      - groups
+      summary: The Legend's pending invitation to join the next upgraded board
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingBoardUpgrade'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/board-upgrades/{offer_id}/decision:
+    post:
+      operationId: decideBoardUpgrade
+      tags:
+      - groups
+      summary: Accept or decline joining the next upgraded board
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: offer_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BoardUpgradeDecision'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardUpgradeOfferOut'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
   /api/v1/gifts/config:
     get:
       operationId: giftConfig
@@ -5166,6 +5238,56 @@ components:
       - items
       title: BlockList
       type: object
+    BoardUpgradeDecision:
+      additionalProperties: false
+      properties:
+        decision:
+          enum:
+          - accept
+          - decline
+          title: Decision
+          type: string
+      required:
+      - decision
+      title: BoardUpgradeDecision
+      type: object
+    BoardUpgradeOfferOut:
+      properties:
+        id:
+          format: uuid
+          title: Id
+          type: string
+        from_board_name:
+          title: From Board Name
+          type: string
+        target_board:
+          $ref: '#/components/schemas/GroupRef'
+        status:
+          enum:
+          - pending
+          - accepted
+          - declined
+          title: Status
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        decided_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Decided At
+      required:
+      - id
+      - from_board_name
+      - target_board
+      - status
+      - created_at
+      - decided_at
+      title: BoardUpgradeOfferOut
+      type: object
     BoardView:
       properties:
         group:
@@ -6846,6 +6968,16 @@ components:
       - email
       - code
       title: OtpVerifyRequest
+      type: object
+    PendingBoardUpgrade:
+      properties:
+        offer:
+          anyOf:
+          - $ref: '#/components/schemas/BoardUpgradeOfferOut'
+          - type: 'null'
+      required:
+      - offer
+      title: PendingBoardUpgrade
       type: object
     PositionList:
       properties:

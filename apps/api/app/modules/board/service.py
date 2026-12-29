@@ -1,7 +1,7 @@
 """Boards, seats, member cards and the rules for who may see what (PRD §7, §8, §10)."""
 
 import uuid
-from typing import Final
+from typing import Final, cast
 
 from sqlalchemy import case, select
 from sqlalchemy.exc import IntegrityError
@@ -35,6 +35,7 @@ from app.schemas.board import (
     SeatReview,
     SeatView,
 )
+from app.schemas.common import MemberRef
 from app.security.crypto import decrypt
 from app.security.phones import display_phone, whatsapp_url
 from app.security.sessions import STAFF, now
@@ -105,20 +106,59 @@ def _latest_reviews(db: Session, group_id: uuid.UUID) -> dict[uuid.UUID, StatusR
     return latest
 
 
-def seat_label(index: int, occupant: User | None, status: str, review: SeatReview | None) -> str:
+def _snapshot_occupant(group: CommunityGroup, seat_index: int) -> MemberRef | None:
+    """Return a frozen display occupant for a seat whose side already split off."""
+    if group.status != "active":
+        return None
+    if seat_index in (2, 4, 5, 8, 9, 10, 11):
+        snapshot = group.left_split_snapshot
+    elif seat_index in (3, 6, 7, 12, 13, 14, 15):
+        snapshot = group.right_split_snapshot
+    else:
+        return None
+    if not isinstance(snapshot, dict):
+        return None
+    raw = snapshot.get(str(seat_index))
+    if not isinstance(raw, dict):
+        return None
+    entry = cast(dict[str, object], raw)
+    member_id = entry.get("member_id")
+    display_name = entry.get("display_name")
+    user_initials = entry.get("initials")
+    if (
+        not isinstance(member_id, str)
+        or not isinstance(display_name, str)
+        or not isinstance(user_initials, str)
+    ):
+        return None
+    return MemberRef(
+        member_id=uuid.UUID(member_id),
+        display_name=display_name,
+        initials=user_initials,
+    )
+
+
+def seat_label_for_ref(
+    index: int, ref: MemberRef | None, status: str, review: SeatReview | None
+) -> str:
     s = seat(index)
     where = (
         "Legend"
         if s.branch == "centre"
         else f"{s.branch.title()} branch, {ROLE_LABEL[s.role]} {s.position} of {s.of}"
     )
-    if occupant is None:
+    if ref is None:
         return f"{where}: {STATUS_LABEL['open']}"
-    ref = member_ref(occupant)
     parts = ref.display_name.split()
     short = f"{parts[0]} {parts[-1][0]}." if len(parts) > 1 else ref.display_name
     state = f"{review.type_name}: {review.status}" if review else STATUS_LABEL[status]
     return f"{where}: {short} ({ref.initials}), {state}"
+
+
+def seat_label(index: int, occupant: User | None, status: str, review: SeatReview | None) -> str:
+    return seat_label_for_ref(
+        index, member_ref(occupant) if occupant is not None else None, status, review
+    )
 
 
 def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
@@ -138,11 +178,17 @@ def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
         s = seat(p.seat_index)
         occupant = users.get(p.user_id) if p.user_id else None
         review = None
-        if occupant is not None and occupant.id in reviews:
-            r = reviews[occupant.id]
-            review = SeatReview(type_name=types[r.review_type_id].name, status=r.status)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
-        if occupant is not None and occupant.id == viewer.id:
-            mine = p.seat_index
+        if occupant is not None:
+            ref: MemberRef | None = member_ref(occupant)
+            status = p.status
+            if occupant.id in reviews:
+                r = reviews[occupant.id]
+                review = SeatReview(type_name=types[r.review_type_id].name, status=r.status)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+            if occupant.id == viewer.id:
+                mine = p.seat_index
+        else:
+            ref = _snapshot_occupant(group, p.seat_index)
+            status = "confirmed" if ref is not None else p.status
         seats.append(
             SeatView(
                 index=p.seat_index,
@@ -151,10 +197,10 @@ def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
                 tier=s.tier,
                 position=s.position,
                 of=s.of,
-                status=p.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
-                occupant=member_ref(occupant) if occupant else None,
+                status=status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+                occupant=ref,
                 review=review,
-                accessible_label=seat_label(p.seat_index, occupant, p.status, review),
+                accessible_label=seat_label_for_ref(p.seat_index, ref, status, review),
             )
         )
     return BoardView(group=group_ref(db, group), seats=seats, my_seat_index=mine)
@@ -180,8 +226,14 @@ def public_board(db: Session, group: CommunityGroup) -> PublicBoardView:
         s = seat(p.seat_index)
         occupant = users.get(p.user_id) if p.user_id else None
         if occupant is not None:
+            ref: MemberRef | None = member_ref(occupant)
+            status = p.status
+        else:
+            ref = _snapshot_occupant(group, p.seat_index)
+            status = "confirmed" if ref is not None else p.status
+        if ref is not None:
             filled += 1
-            if p.status == "confirmed":
+            if status == "confirmed":
                 confirmed += 1
         seats.append(
             PublicSeatView(
@@ -191,9 +243,9 @@ def public_board(db: Session, group: CommunityGroup) -> PublicBoardView:
                 tier=s.tier,
                 position=s.position,
                 of=s.of,
-                status=p.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
-                occupant=member_ref(occupant) if occupant else None,
-                accessible_label=seat_label(p.seat_index, occupant, p.status, None),
+                status=status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+                occupant=ref,
+                accessible_label=seat_label_for_ref(p.seat_index, ref, status, None),
             )
         )
     return PublicBoardView(
@@ -413,7 +465,7 @@ def apply_assignment(
     )
 
 
-def _open_join_seat(
+def open_join_seat(
     db: Session,
     group_id: uuid.UUID,
     branch: str | None = None,
@@ -491,7 +543,7 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
     if right_split_at is not None:
         closed_branches.add("right")
     branch = seat(upline_seat_index).branch if upline_seat_index != 1 else None
-    seat_index = _open_join_seat(db, group_id, branch, exclude_branches=closed_branches)
+    seat_index = open_join_seat(db, group_id, branch, exclude_branches=closed_branches)
     if seat_index is None:
         return False  # upline's board is full: staff places the member
     apply_assignment(

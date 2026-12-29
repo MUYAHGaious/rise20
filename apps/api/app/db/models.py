@@ -229,6 +229,8 @@ class CommunityGroup(Base):
     status: Mapped[str] = mapped_column(String(10), server_default="active")
     left_split_at: Mapped[Timestamp | None]
     right_split_at: Mapped[Timestamp | None]
+    left_split_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    right_split_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[CreatedAt]
     created_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
 
@@ -270,6 +272,28 @@ class GroupPosition(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(_USER_FK, ondelete="RESTRICT"))
     status: Mapped[str] = mapped_column(String(10), server_default="open")
     assigned_at: Mapped[Timestamp | None]
+
+
+class BoardUpgradeOffer(Base):
+    """An invitation for a completed Legend to accept or decline the next upgraded board."""
+
+    __tablename__ = "board_upgrade_offer"
+    __table_args__ = (one_of("status", vocab.UPGRADE_OFFER_STATUSES),)
+
+    id: Mapped[UUIDPk]
+    user_id: Mapped[uuid.UUID] = _user_fk(cascade=True)
+    from_group_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("community_group.id", ondelete="CASCADE"), index=True
+    )
+    target_group_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("community_group.id", ondelete="CASCADE"), index=True
+    )
+    target_level_id: Mapped[int] = mapped_column(
+        ForeignKey("community_level.id", ondelete="RESTRICT")
+    )
+    status: Mapped[str] = mapped_column(String(10), server_default="pending")
+    created_at: Mapped[CreatedAt]
+    decided_at: Mapped[Timestamp | None]
 
 
 class GroupReviewer(Base):

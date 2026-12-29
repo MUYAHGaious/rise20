@@ -111,15 +111,31 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
         assert sorted(successors) == ["GENESIS Left", "GENESIS Right"]
 
     # Left board: Legend = old Guide (seat 2), Guides = old Builders (4, 5),
-    # Builders = old Sparks (8-11), Spark seat 8 = the old Legend stepping down,
-    # the rest of the Spark seats open.
+    # Builders = old Sparks (8-11), Spark seats 8-15 open until the old Legend accepts.
     assert left["seats"][0]["occupant"]["member_id"] == str(expected[2])
     assert left["seats"][1]["occupant"]["member_id"] == str(expected[4])
     assert left["seats"][2]["occupant"]["member_id"] == str(expected[5])
     assert left["seats"][3]["occupant"]["member_id"] == str(expected[8])
     assert left["seats"][6]["occupant"]["member_id"] == str(expected[11])
-    assert left["seats"][7]["occupant"]["member_id"] == str(expected[1])
+    assert left["seats"][7]["occupant"] is None
     assert left["seats"][8]["occupant"] is None
+
+    # The old Legend receives an accept/decline upgrade offer and joins seat 8 on accept.
+    sign_in(api, {"email": emails[0], "password": PASSWORD})
+    pending = api.client.get("/api/v1/board-upgrades/pending")
+    assert pending.status_code == 200, pending.text
+    offer = pending.json()["offer"]
+    assert offer is not None
+    assert offer["target_board"]["name"] == "GENESIS Left"
+    assert offer["status"] == "pending"
+
+    accepted = api.client.post(
+        f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "accepted"
+    assert seat_user(db, uuid.UUID(left["group"]["id"]), 8) == expected[1]
+    assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
 
 
 def test_a_board_that_is_not_full_cannot_split(api: Api, db: Session) -> None:
@@ -712,7 +728,7 @@ def test_after_one_side_splits_newcomers_fill_the_other_side_and_second_split_ar
     assert seat_user(db, group, 15) == user_id(db, newcomer["email"])
     assert seat_user(db, group, 8) is None
 
-    # Now confirm Right's 4 Sparks -> GENESIS Right created, Legend steps down to seat 8, archived.
+    # Now confirm Right's 4 Sparks -> GENESIS Right created, archived, Legend gets upgrade offer.
     before_right = _group_ids(db)
     sign_in(api, {"email": emails[14], "password": PASSWORD})
     for email in (seat_map[12], seat_map[13], seat_map[14], newcomer["email"]):
@@ -727,7 +743,18 @@ def test_after_one_side_splits_newcomers_fill_the_other_side_and_second_split_ar
         created = _new_groups(s, before_right)
         assert len(created) == 1
         assert created[0].name == "GENESIS Right"
-        assert seat_user(s, created[0].id, 8) == legend_id
+        right_id = created[0].id
+        assert seat_user(s, right_id, 8) is None
+
+    sign_in(api, {"email": seat_map[1], "password": PASSWORD})
+    offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+    assert offer is not None
+    assert offer["target_board"]["id"] == str(right_id)
+    accepted = api.client.post(
+        f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert seat_user(db, right_id, 8) == legend_id
 
 
 def test_one_side_full_with_empty_other_side_keeps_legend_on_original_board(
@@ -801,7 +828,7 @@ def test_manual_staff_split_works_when_only_one_side_is_full(api: Api, db: Sessi
         assert cg.right_split_at is None
 
 
-def test_legend_confirming_final_spark_returns_new_board_after_archive(
+def test_legend_confirming_final_spark_gets_upgrade_offer_and_can_accept(
     api: Api, db: Session
 ) -> None:
     emails = _register_many(api, db, 15)
@@ -817,18 +844,27 @@ def test_legend_confirming_final_spark_returns_new_board_after_archive(
         assert res.status_code == 200, res.text
         assert res.json()["group"]["id"] == str(group)
 
-    # Confirm seat 15: Right splits, original board archives, Legend moves to seat 8.
+    # Confirm seat 15: Right splits, original board archives, Legend receives upgrade offer.
     final = api.client.post("/api/v1/groups/current/seats/15/confirm")
     assert final.status_code == 200, final.text
-    body = final.json()
-    assert body["group"]["name"] == "GENESIS Right"
-    assert body["my_seat_index"] == 8
-    assert body["seats"][7]["occupant"]["member_id"] == str(legend_id)
+    assert final.json()["group"]["id"] == str(group)
 
     with Session(api.engine) as s:
         cg = s.get(CommunityGroup, group)
         assert cg is not None
         assert cg.status == "archived"
+
+    offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+    assert offer is not None
+    assert offer["target_board"]["name"] == "GENESIS Right"
+    accepted = api.client.post(
+        f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
+    )
+    assert accepted.status_code == 200, accepted.text
+    board = api.client.get("/api/v1/groups/current").json()
+    assert board["group"]["name"] == "GENESIS Right"
+    assert board["my_seat_index"] == 8
+    assert board["seats"][7]["occupant"]["member_id"] == str(legend_id)
 
 
 def test_filling_last_builder_on_already_confirmed_side_auto_splits(api: Api, db: Session) -> None:
@@ -916,3 +952,106 @@ def test_sweep_ready_boards_splits_any_ready_active_board(api: Api, db: Session)
 
     # Calling again is a no-op.
     assert sweep_ready_boards(db) == 0
+
+
+def test_unsplit_side_board_view_keeps_split_side_visibly_intact(api: Api, db: Session) -> None:
+    emails = _register_many(api, db, 12)  # legend + 7 left + 3 right + moderator
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        5: emails[3],
+        8: emails[4],
+        9: emails[5],
+        10: emails[6],
+        11: emails[7],
+        3: emails[8],
+        6: emails[9],
+        12: emails[10],
+    }
+    group = make_board(db, seat_map)
+    expected = {s: user_id(db, e) for s, e in seat_map.items()}
+
+    make_moderator(api, db, emails[11])
+    sign_in(api, {"email": emails[11], "password": PASSWORD})
+    for s in (8, 9, 10, 11):
+        _confirm_review(api, db, seat_map[s])
+
+    # DB rows for Left are vacated, but Right's board view & public view keep them visible.
+    sign_in(api, {"email": seat_map[3], "password": PASSWORD})
+    view = api.client.get("/api/v1/groups/current").json()
+    for left_seat in (2, 4, 5, 8, 9, 10, 11):
+        sv = view["seats"][left_seat - 1]
+        assert sv["status"] == "confirmed"
+        assert sv["occupant"] is not None
+        assert sv["occupant"]["member_id"] == str(expected[left_seat])
+
+    pub = api.client.get(f"/api/v1/boards/{group}").json()
+    assert pub["filled"] == 11
+    assert pub["seats"][1]["status"] == "confirmed"
+    assert pub["seats"][1]["occupant"]["member_id"] == str(expected[2])
+    # Right's own open seats remain open.
+    assert view["seats"][6]["occupant"] is None
+    assert view["seats"][12]["occupant"] is None
+
+
+def test_split_notification_goes_only_to_promoted_side(api: Api, db: Session) -> None:
+    emails = _register_many(api, db, 11)  # legend + 7 left + 2 right + moderator
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        5: emails[3],
+        8: emails[4],
+        9: emails[5],
+        10: emails[6],
+        11: emails[7],
+        3: emails[8],
+        6: emails[9],
+    }
+    make_board(db, seat_map)
+
+    make_moderator(api, db, emails[10])
+    sign_in(api, {"email": emails[10], "password": PASSWORD})
+    for s in (8, 9, 10, 11):
+        _confirm_review(api, db, seat_map[s])
+
+    def split_notes(email: str) -> list[dict[str, object]]:
+        sign_in(api, {"email": email, "password": PASSWORD})
+        items = api.client.get("/api/v1/notifications", params={"limit": 50}).json()["items"]
+        return [n for n in items if n["event_type"] == "board.split"]
+
+    # Every member on the promoted Left side gets an unread board.split notification.
+    for left_seat in (2, 4, 5, 8, 9, 10, 11):
+        notes = split_notes(seat_map[left_seat])
+        assert len(notes) == 1
+        assert notes[0]["read"] is False
+
+    # Legend and unsplit Right side get ZERO board.split notifications.
+    for untouched_seat in (1, 3, 6):
+        assert split_notes(seat_map[untouched_seat]) == []
+
+
+def test_legend_can_decline_upgrade_offer(api: Api, db: Session) -> None:
+    emails = _register_many(api, db, 16)
+    seats = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seats)
+
+    make_moderator(api, db, emails[15])
+    sign_in(api, {"email": emails[15], "password": PASSWORD})
+    res = api.client.post(f"/api/v1/groups/{group}/split")
+    assert res.status_code == 200, res.text
+    left_id = uuid.UUID(res.json()["group"]["id"])
+
+    sign_in(api, {"email": emails[0], "password": PASSWORD})
+    offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+    assert offer is not None
+
+    declined = api.client.post(
+        f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "decline"}
+    )
+    assert declined.status_code == 200, declined.text
+    assert declined.json()["status"] == "declined"
+    assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
+    assert seat_user(db, left_id, 8) is None
+    assert api.client.get("/api/v1/groups/current").status_code == 404

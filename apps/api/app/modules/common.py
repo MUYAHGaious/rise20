@@ -91,6 +91,14 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "Your board is complete",
         "{board} is full and has been split into two new boards.",
     ),
+    "board.split": (
+        "Your side of the board split!",
+        "You moved from {old_role} on {old_board} to {new_role} on {new_board} ({new_level}).",
+    ),
+    "board.upgrade_offer": (
+        "You're invited to the next upgraded board",
+        "You completed {from_board} as Legend. Accept or decline joining {target_board} ({target_level}) on your account.",
+    ),
 }
 
 

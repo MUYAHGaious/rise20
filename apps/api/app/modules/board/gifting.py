@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.db.models import (
     AppConfig,
+    BoardUpgradeOffer,
     CommunityGroup,
     CommunityLevel,
     Gift,
@@ -34,7 +35,8 @@ from app.db.models import (
 )
 from app.domain.board import seat
 from app.errors import ApiError
-from app.modules.board.service import create_group, group_or_404
+from app.modules.board.service import ROLE_LABEL, create_group, group_or_404, open_join_seat
+from app.modules.common import member_ref, users_by_id
 from app.modules.notifications.service import notify
 from app.security.sessions import now
 
@@ -394,8 +396,15 @@ def split_board(
             raise ApiError(409, "At least one side of the board must be full to split.")
 
     split_time = now()
+    moved_ids: set[uuid.UUID] = set()
+    for side in to_split:
+        for old_seat, _new_seat in BRANCH_PROMOTION[side]:
+            uid = by_seat[old_seat].user_id
+            if uid is not None:
+                moved_ids.add(uid)
+    moved_users = users_by_id(db, moved_ids)
     created: list[CommunityGroup] = []
-    plans: list[tuple[SplitBranch, CommunityGroup, list[tuple[int, uuid.UUID]]]] = []
+    plans: list[tuple[SplitBranch, CommunityGroup, list[tuple[int, int, uuid.UUID]]]] = []
     for side in to_split:
         successor = create_group(
             db,
@@ -404,17 +413,26 @@ def split_board(
             actor=actor,
             reason="board split",
         )
-        moves: list[tuple[int, uuid.UUID]] = []
+        moves: list[tuple[int, int, uuid.UUID]] = []
+        snapshot: dict[str, dict[str, str]] = {}
         for old_seat, new_seat in BRANCH_PROMOTION[side]:
             uid = by_seat[old_seat].user_id
             assert uid is not None
-            moves.append((new_seat, uid))
+            moves.append((old_seat, new_seat, uid))
+            ref = member_ref(moved_users[uid])
+            snapshot[str(old_seat)] = {
+                "member_id": str(ref.member_id),
+                "display_name": ref.display_name,
+                "initials": ref.initials,
+            }
         created.append(successor)
         plans.append((side, successor, moves))
         if side == "left":
             group.left_split_at = split_time
+            group.left_split_snapshot = snapshot
         else:
             group.right_split_at = split_time
+            group.right_split_snapshot = snapshot
 
     remaining_branch_occupied = any(
         by_seat[i].user_id is not None
@@ -444,14 +462,44 @@ def split_board(
         by_seat[1].assigned_at = None
     db.flush()
 
-    for _side, successor, moves in plans:
-        for new_seat, user_id in moves:
+    for side, successor, moves in plans:
+        for old_seat, new_seat, user_id in moves:
             _assign(db, successor.id, user_id, new_seat, actor, level, next_level)
+            notify(
+                db,
+                user_id,
+                "board.split",
+                email=False,
+                old_board=group.name,
+                new_board=successor.name,
+                old_level=level.display_name,
+                new_level=next_level.display_name,
+                new_level_code=next_level.code,
+                old_role=ROLE_LABEL[seat(old_seat).role],
+                new_role=ROLE_LABEL[seat(new_seat).role],
+                branch=side,
+            )
 
-    # Once both sides have split, the old Legend steps down to Spark seat 8 on
-    # the first newly created board.
+    # Once both sides have split, invite the old Legend to accept or decline
+    # joining the next upgraded board via a popup on their account.
     if legend_user_id is not None:
-        _assign(db, created[0].id, legend_user_id, 8, actor, level, next_level)
+        db.add(
+            BoardUpgradeOffer(
+                user_id=legend_user_id,
+                from_group_id=group.id,
+                target_group_id=created[0].id,
+                target_level_id=next_level.id,
+                status="pending",
+            )
+        )
+        notify(
+            db,
+            legend_user_id,
+            "board.upgrade_offer",
+            from_board=group.name,
+            target_board=created[0].name,
+            target_level=next_level.display_name,
+        )
 
     if archive_board:
         group.status = "archived"
@@ -596,6 +644,136 @@ def sweep_ready_boards(db: Session) -> int:
     if splits:
         db.commit()
     return splits
+
+
+def pending_upgrade_offer(db: Session, user_id: uuid.UUID) -> BoardUpgradeOffer | None:
+    return db.execute(
+        select(BoardUpgradeOffer)
+        .where(BoardUpgradeOffer.user_id == user_id, BoardUpgradeOffer.status == "pending")
+        .order_by(BoardUpgradeOffer.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _closed_branches(group: CommunityGroup) -> set[str]:
+    closed: set[str] = set()
+    if group.left_split_at is not None:
+        closed.add("left")
+    if group.right_split_at is not None:
+        closed.add("right")
+    return closed
+
+
+def decide_upgrade_offer(
+    db: Session,
+    offer_id: uuid.UUID,
+    *,
+    decision: Literal["accept", "decline"],
+    actor: uuid.UUID,
+) -> BoardUpgradeOffer:
+    """Let a completed Legend accept or decline joining the next upgraded board."""
+    offer = db.execute(
+        select(BoardUpgradeOffer).where(BoardUpgradeOffer.id == offer_id).with_for_update()
+    ).scalar_one_or_none()
+    if offer is None or offer.user_id != actor:
+        raise ApiError(404, "That board upgrade invitation wasn't found.")
+    if offer.status != "pending":
+        raise ApiError(409, "That invitation has already been answered.")
+    if decision == "decline":
+        offer.status = "declined"
+        offer.decided_at = now()
+        audit.record(
+            db,
+            actor=actor,
+            action="board_upgrade.decline",
+            target_type="community_group",
+            target_id=offer.target_group_id,
+            reason="Legend declined upgrade to next board",
+            metadata={"offer": str(offer.id)},
+        )
+        return offer
+
+    already = db.execute(
+        select(GroupPosition.id).where(GroupPosition.user_id == actor)
+    ).scalar_one_or_none()
+    if already is not None:
+        raise ApiError(409, "You already have a seat on a board.")
+
+    seated_group: CommunityGroup | None = None
+    seat_index: int | None = None
+    target = db.get(CommunityGroup, offer.target_group_id)
+    if target is not None and target.status == "active":
+        seat_index = open_join_seat(
+            db, target.id, branch="left", exclude_branches=_closed_branches(target)
+        )
+        if seat_index is not None:
+            seated_group = target
+
+    if seated_group is None or seat_index is None:
+        others = list(
+            db.execute(
+                select(CommunityGroup)
+                .where(
+                    CommunityGroup.level_id == offer.target_level_id,
+                    CommunityGroup.status == "active",
+                    CommunityGroup.id != offer.target_group_id,
+                )
+                .order_by(CommunityGroup.created_at)
+            ).scalars()
+        )
+        for candidate in others:
+            candidate_seat = open_join_seat(
+                db, candidate.id, branch="left", exclude_branches=_closed_branches(candidate)
+            )
+            if candidate_seat is not None:
+                seated_group = candidate
+                seat_index = candidate_seat
+                break
+
+    if seated_group is None or seat_index is None:
+        raise ApiError(409, "That upgraded board is full right now — please contact support.")
+
+    from_group = db.get(CommunityGroup, offer.from_group_id)
+    old_level = db.get(CommunityLevel, from_group.level_id) if from_group is not None else None
+    new_level = db.get(CommunityLevel, offer.target_level_id)
+    assert new_level is not None
+    position = db.execute(
+        select(GroupPosition).where(
+            GroupPosition.group_id == seated_group.id,
+            GroupPosition.seat_index == seat_index,
+        )
+    ).scalar_one()
+    position.user_id = actor
+    position.status = "confirmed"
+    position.assigned_at = now()
+    user = db.get(User, actor)
+    if user is not None:
+        user.current_level_id = offer.target_level_id
+    db.add(
+        StatusEvent(
+            subject_user_id=actor,
+            event_type="seat_change",
+            old_status=old_level.code if old_level is not None else None,
+            new_status=new_level.code,
+            actor_user_id=actor,
+            reason=f"Accepted upgrade to {seated_group.name}",
+        )
+    )
+    offer.target_group_id = seated_group.id
+    offer.status = "accepted"
+    offer.decided_at = now()
+    audit.record(
+        db,
+        actor=actor,
+        action="board_upgrade.accept",
+        target_type="community_group",
+        target_id=seated_group.id,
+        reason="Legend accepted upgrade to next board",
+        metadata={"offer": str(offer.id), "seat": seat_index},
+    )
+    db.flush()
+    maybe_auto_split(db, seated_group.id, actor=actor)
+    return offer
 
 
 def _assign(

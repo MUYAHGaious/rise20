@@ -28,6 +28,8 @@ const NOTE_EMBLEM: Record<string, EmblemName> = {
   "gift.pending": "star",
   "gift.confirmed": "confirmed",
   "board.completed": "summit",
+  "board.split": "ascend",
+  "board.upgrade_offer": "star",
 };
 
 export default async function HomePage() {

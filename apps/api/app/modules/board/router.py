@@ -8,6 +8,7 @@ from sqlalchemy import and_, func, or_, select
 
 from app import audit
 from app.db.models import (
+    BoardUpgradeOffer,
     ChatChannel,
     ChatMessage,
     ChatReadState,
@@ -29,11 +30,13 @@ from app.modules.board.gifting import (
     advancement_hours,
     confirm_gift,
     create_gift,
+    decide_upgrade_offer,
     dispute_gift,
     entry_amounts,
     gift_payment_hours,
     maybe_advance_upline,
     maybe_auto_split,
+    pending_upgrade_offer,
     resolve_gift,
     split_board,
 )
@@ -58,6 +61,8 @@ from app.modules.profile.views import level_ref
 from app.schemas.board import (
     ActivityItem,
     ActivityPage,
+    BoardUpgradeDecision,
+    BoardUpgradeOfferOut,
     BoardView,
     DashboardSummary,
     GiftConfig,
@@ -73,6 +78,7 @@ from app.schemas.board import (
     JourneyLevel,
     LevelChange,
     MemberCard,
+    PendingBoardUpgrade,
     PositionList,
     PublicBoardView,
     ReviewTypeList,
@@ -591,6 +597,49 @@ def confirm_seat_route(seat_index: int, current: Member, db: Db) -> BoardView:
     updated = seat_of(db, current.user.id)
     target_group_id = updated.group_id if updated is not None else mine.group_id
     return board_view(db, group_or_404(db, target_group_id), current.user)
+
+
+# ---------------------------------------------------------------- Legend upgrade offers
+
+
+def _upgrade_offer_out(db: Db, offer: BoardUpgradeOffer) -> BoardUpgradeOfferOut:
+    from_group = db.get(CommunityGroup, offer.from_group_id)
+    target_group = db.get(CommunityGroup, offer.target_group_id)
+    assert target_group is not None
+    return BoardUpgradeOfferOut(
+        id=offer.id,
+        from_board_name=from_group.name if from_group is not None else "previous board",
+        target_board=group_ref(db, target_group),
+        status=offer.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+        created_at=offer.created_at,
+        decided_at=offer.decided_at,
+    )
+
+
+@router.get(
+    "/board-upgrades/pending",
+    response_model=PendingBoardUpgrade,
+    operation_id="getPendingBoardUpgrade",
+    tags=["groups"],
+)
+def get_pending_upgrade_route(current: Member, db: Db) -> PendingBoardUpgrade:
+    offer = pending_upgrade_offer(db, current.user.id)
+    return PendingBoardUpgrade(offer=_upgrade_offer_out(db, offer) if offer is not None else None)
+
+
+@router.post(
+    "/board-upgrades/{offer_id}/decision",
+    response_model=BoardUpgradeOfferOut,
+    operation_id="decideBoardUpgrade",
+    tags=["groups"],
+)
+def decide_upgrade_route(
+    offer_id: uuid.UUID, body: BoardUpgradeDecision, current: Member, db: Db
+) -> BoardUpgradeOfferOut:
+    offer = decide_upgrade_offer(db, offer_id, decision=body.decision, actor=current.user.id)
+    db.commit()
+    db.refresh(offer)
+    return _upgrade_offer_out(db, offer)
 
 
 # ---------------------------------------------------------------- gifts (brief §7)
