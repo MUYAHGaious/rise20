@@ -500,12 +500,16 @@ def update_member(
             changed.append("whatsapp")
         contact.updated_at = now()
 
+    changed_summary = ",".join(changed) if changed else "no_change"
+    if len(changed_summary) > 40:
+        changed_summary = f"{len(changed)}_fields_updated"
+
     db.add(
         StatusEvent(
             subject_user_id=user.id,
             event_type="member.credentials_updated",
             old_status=None,
-            new_status=",".join(changed) if changed else "no_change",
+            new_status=changed_summary,
             actor_user_id=current.user.id,
             reason=body.reason,
         )

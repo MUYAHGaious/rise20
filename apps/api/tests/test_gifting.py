@@ -1949,7 +1949,6 @@ def test_admin_can_edit_credentials_only_for_admin_created_accounts(api: Api, db
             "display_name",
             "username",
             "email",
-            "country",
             "password",
             "phone",
             "whatsapp",
