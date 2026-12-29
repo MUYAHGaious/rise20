@@ -244,7 +244,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     >
       <ErrorSummary errors={errors} message={message} />
       <Field name="password" label="New password" type="password" autoComplete="new-password" error={errors.password} toggleable hint="At least 12 characters. A short phrase is easy to remember." />
-      <Field name="again" label="Repeat new password" type="password" autoComplete="new-password" error={errors.again} />
+      <Field name="again" label="Repeat new password" type="password" autoComplete="new-password" error={errors.again} toggleable />
       <button type="submit" className={buttonPrimary}>
         Change password
       </button>

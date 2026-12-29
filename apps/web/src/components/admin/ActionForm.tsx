@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { callApi } from "@/lib/api/client";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { inputClass } from "@/components/ui/layout";
 
 export type FieldSpec =
@@ -107,6 +108,8 @@ export function ActionForm({
                       </option>
                     ))}
                   </select>
+                ) : f.type === "password" ? (
+                  <PasswordInput id={id} name={f.name} required={f.required} defaultValue={f.defaultValue} placeholder={f.placeholder} autoComplete="new-password" />
                 ) : (
                   <input id={id} name={f.name} type={f.type} required={f.required} defaultValue={f.defaultValue} placeholder={f.placeholder} className={inputClass} />
                 )}

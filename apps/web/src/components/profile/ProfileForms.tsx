@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { components } from "@/lib/api/schema";
 import { api, errorMessage, fieldErrors } from "@/lib/api/client";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { buttonPrimary, buttonSecondary, formatWhen, hintClass, inputClass, labelClass } from "@/components/ui/layout";
 
 type S = components["schemas"];
@@ -339,11 +340,11 @@ export function ChangePassword() {
       <label htmlFor="pw-current" className={labelClass}>
         Current password
       </label>
-      <input id="pw-current" name="current" type="password" autoComplete="current-password" required className={inputClass} />
+      <PasswordInput id="pw-current" name="current" autoComplete="current-password" required />
       <label htmlFor="pw-new" className={labelClass}>
         New password
       </label>
-      <input id="pw-new" name="new" type="password" autoComplete="new-password" required minLength={12} className={inputClass} />
+      <PasswordInput id="pw-new" name="new" autoComplete="new-password" required minLength={12} />
       <p className={hintClass}>At least 12 characters.</p>
       <button type="submit" className={buttonPrimary}>
         Save new password
