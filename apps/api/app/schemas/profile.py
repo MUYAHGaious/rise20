@@ -46,6 +46,10 @@ class Me(ResponseModel):
     downline_confirmed: int = Field(
         description="How many members this one invited have a confirmed seat (brief §4)."
     )
+    auto_join_next_board: bool = Field(
+        default=False,
+        description="When true, automatically joins the next board once 4 Sparks gift this member.",
+    )
     locale: Locale
 
 
@@ -57,6 +61,7 @@ class UpdateProfileRequest(RequestModel):
     phone: PhoneNumber | None = None
     whatsapp: PhoneNumber | None = None
     locale: Locale | None = None
+    auto_join_next_board: bool | None = None
 
 
 class PrivacySettings(ResponseModel):

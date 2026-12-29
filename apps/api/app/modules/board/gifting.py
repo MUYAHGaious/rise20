@@ -17,6 +17,7 @@ amounts; the platform records gifts, it does not move money.
 """
 
 import uuid
+from datetime import timedelta
 from typing import Final, Literal, cast
 
 from sqlalchemy import and_, func, or_, select
@@ -38,7 +39,7 @@ from app.errors import ApiError
 from app.modules.board.service import ROLE_LABEL, create_group, group_or_404, open_join_seat
 from app.modules.common import member_ref, users_by_id
 from app.modules.notifications.service import notify
-from app.security.sessions import now
+from app.security.sessions import now, revoke_all
 
 # The four progression stages, in order (gifting-board brief §4).
 STAGES: Final = ("spark", "builder", "guide", "legend")
@@ -104,6 +105,11 @@ def gift_payment_hours(db: Session) -> int:
 def advancement_hours(db: Session) -> int:
     """Hours to advance after the fourth gift (brief §8)."""
     return _config_int(db, "timers.advancement_hours", 1)
+
+
+def upgrade_join_hours(db: Session) -> int:
+    """Hours a Legend has to join the unlocked next board before system takeover."""
+    return _config_int(db, "timers.upgrade_join_hours", 24)
 
 
 # ---------------------------------------------------------------- two-person progression
@@ -647,9 +653,71 @@ def sweep_ready_boards(db: Session) -> int:
             splits += 1
         if maybe_offer_legend_upgrade(db, gid) is not None:
             offers += 1
-    if splits or offers:
+    expired = enforce_expired_upgrades(db)
+    if splits or offers or expired:
         db.commit()
     return splits
+
+
+def _take_over_account_for_expired_offer(db: Session, offer: BoardUpgradeOffer) -> None:
+    """Expire a missed upgrade offer and transfer account ownership to the system."""
+    offer.status = "expired"
+    offer.decided_at = now()
+    user = db.get(User, offer.user_id)
+    from_group = db.get(CommunityGroup, offer.from_group_id)
+    target_level = db.get(CommunityLevel, offer.target_level_id)
+    audit.record(
+        db,
+        actor=None,
+        action="account.system_takeover",
+        target_type="user",
+        target_id=offer.user_id,
+        reason="Missed 24-hour compulsory board upgrade deadline",
+        metadata={
+            "offer": str(offer.id),
+            "from_group": str(offer.from_group_id),
+            "target_level": target_level.code if target_level is not None else "",
+        },
+    )
+    if user is not None and user.account_status == "active" and user.role != "super_administrator":
+        user.account_status = "suspended"
+        user.system_owned_at = now()
+        revoke_all(db, user.id)
+        db.add(
+            StatusEvent(
+                subject_user_id=user.id,
+                event_type="account.system_owned",
+                old_status="active",
+                new_status="suspended",
+                actor_user_id=None,
+                reason="Missed 24-hour compulsory board upgrade deadline",
+            )
+        )
+        notify(
+            db,
+            user.id,
+            "account.system_owned",
+            board=from_group.name if from_group is not None else "your board",
+            target_level=target_level.display_name if target_level is not None else "next",
+        )
+
+
+def enforce_expired_upgrades(db: Session) -> int:
+    """Transfer any accounts whose 24-hour compulsory upgrade deadline has elapsed."""
+    expired_offers = list(
+        db.execute(
+            select(BoardUpgradeOffer)
+            .where(
+                BoardUpgradeOffer.status == "pending",
+                BoardUpgradeOffer.expires_at.is_not(None),
+                BoardUpgradeOffer.expires_at <= now(),
+            )
+            .with_for_update(skip_locked=True)
+        ).scalars()
+    )
+    for offer in expired_offers:
+        _take_over_account_for_expired_offer(db, offer)
+    return len(expired_offers)
 
 
 def _bump_user_level(
@@ -818,9 +886,17 @@ def maybe_offer_legend_upgrade(
         target_group_id=target.id,
         target_level_id=next_level.id,
         status="pending",
+        expires_at=now() + timedelta(hours=upgrade_join_hours(db)),
     )
     db.add(offer)
     db.flush()
+    legend_user = db.get(User, legend_id)
+    if legend_user is not None and legend_user.auto_join_next_board:
+        try:
+            decide_upgrade_offer(db, offer.id, decision="accept", actor=legend_id, auto_joined=True)
+            return offer
+        except ApiError:
+            pass
     notify(
         db,
         legend_id,
@@ -856,6 +932,7 @@ def decide_upgrade_offer(
     *,
     decision: Literal["accept"] = "accept",
     actor: uuid.UUID,
+    auto_joined: bool = False,
 ) -> BoardUpgradeOffer:
     """Seat a Legend onto the unlocked next-level board and auto-record their gift.
 
@@ -870,6 +947,13 @@ def decide_upgrade_offer(
         raise ApiError(404, "That board upgrade invitation wasn't found.")
     if offer.status != "pending":
         raise ApiError(409, "That invitation has already been answered.")
+    if offer.expires_at is not None and offer.expires_at <= now():
+        _take_over_account_for_expired_offer(db, offer)
+        db.commit()
+        raise ApiError(
+            409,
+            "Your 24-hour window to join has expired; this account is now owned by the system.",
+        )
 
     already_at_level = db.execute(
         select(GroupPosition.id)
@@ -976,14 +1060,28 @@ def decide_upgrade_offer(
     offer.target_group_id = seated_group.id
     offer.status = "accepted"
     offer.decided_at = now()
+    if auto_joined:
+        gift_deadline = now() + timedelta(hours=gift_payment_hours(db))
+        notify(
+            db,
+            actor,
+            "board.auto_joined",
+            from_board=from_group.name if from_group is not None else "your previous board",
+            target_board=seated_group.name,
+            target_level=new_level.display_name,
+            target_group_id=str(seated_group.id),
+            gift_deadline_at=gift_deadline.isoformat(),
+        )
     audit.record(
         db,
         actor=actor,
-        action="board_upgrade.accept",
+        action="board_upgrade.auto_accept" if auto_joined else "board_upgrade.accept",
         target_type="community_group",
         target_id=seated_group.id,
-        reason="Legend joined upgraded board and sent gift",
-        metadata={"offer": str(offer.id), "seat": seat_index},
+        reason="Auto-joined upgraded board and sent gift"
+        if auto_joined
+        else "Legend joined upgraded board and sent gift",
+        metadata={"offer": str(offer.id), "seat": seat_index, "auto_joined": auto_joined},
     )
     db.flush()
     maybe_auto_split(db, seated_group.id, actor=actor)

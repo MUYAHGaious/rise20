@@ -70,6 +70,8 @@ class User(Base):
     upline_user_id: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
     """The member who invited this one (brief §3). Kept for life, across board moves."""
     locale: Mapped[str] = mapped_column(String(5), server_default="en")
+    auto_join_next_board: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    system_owned_at: Mapped[Timestamp | None]
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[CreatedAt]
     closed_at: Mapped[Timestamp | None]
@@ -294,6 +296,7 @@ class BoardUpgradeOffer(Base):
     )
     status: Mapped[str] = mapped_column(String(10), server_default="pending")
     created_at: Mapped[CreatedAt]
+    expires_at: Mapped[Timestamp | None]
     decided_at: Mapped[Timestamp | None]
 
 

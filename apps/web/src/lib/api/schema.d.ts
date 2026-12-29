@@ -2560,12 +2560,14 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "accepted" | "declined";
+            status: "pending" | "accepted" | "declined" | "expired";
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Expires At */
+            expires_at: string | null;
             /** Decided At */
             decided_at: string | null;
         };
@@ -3188,6 +3190,12 @@ export interface components {
              * @description How many members this one invited have a confirmed seat (brief §4).
              */
             downline_confirmed: number;
+            /**
+             * Auto Join Next Board
+             * @description When true, automatically joins the next board once 4 Sparks gift this member.
+             * @default false
+             */
+            auto_join_next_board?: boolean;
             /**
              * Locale
              * @enum {string}
@@ -4144,6 +4152,11 @@ export interface components {
              * @default null
              */
             locale?: ("en" | "fr") | null;
+            /**
+             * Auto Join Next Board
+             * @default null
+             */
+            auto_join_next_board?: boolean | null;
         };
         /** VerifyEmailRequest */
         VerifyEmailRequest: {

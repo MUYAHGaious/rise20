@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
-import { Blocks, ChangePassword, CloseAccount, DetailsForm, EmailPreferences, PrivacyForm, Sessions } from "@/components/profile/ProfileForms";
+import { AutoJoinForm, Blocks, ChangePassword, CloseAccount, DetailsForm, EmailPreferences, PrivacyForm, Sessions } from "@/components/profile/ProfileForms";
 import { Card } from "@/components/ui/layout";
 import { requireMember } from "@/lib/api/server";
 
@@ -33,6 +33,9 @@ export default async function ProfilePage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Personal details">
           <DetailsForm me={me} />
+        </Card>
+        <Card title="Board auto-join">
+          <AutoJoinForm me={me} />
         </Card>
         <Card title="Privacy and contact sharing">{privacy ? <PrivacyForm initial={privacy} /> : null}</Card>
         <Card title="Signed-in devices">{sessions ? <Sessions items={sessions.items} /> : null}</Card>

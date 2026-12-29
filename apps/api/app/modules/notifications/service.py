@@ -38,6 +38,8 @@ EMAIL_RULES: Final[dict[str, tuple[str, bool, bool]]] = {
     "gift.confirmed": ("gift.confirmed", True, True),
     "board.completed": ("board.completed", True, True),
     "board.upgrade_offer": ("level.updated", True, True),
+    "board.auto_joined": ("level.updated", True, True),
+    "account.system_owned": ("account.status", True, False),
 }
 MAX_ATTEMPTS: Final = 5
 

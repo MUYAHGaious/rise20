@@ -658,6 +658,7 @@ def _upgrade_offer_out(db: Db, offer: BoardUpgradeOffer) -> BoardUpgradeOfferOut
         target_board=group_ref(db, target_group),
         status=offer.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
         created_at=offer.created_at,
+        expires_at=offer.expires_at,
         decided_at=offer.decided_at,
     )
 

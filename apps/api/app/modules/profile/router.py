@@ -62,6 +62,30 @@ def update_me(body: UpdateProfileRequest, current: Member, db: Db) -> Me:
         user.country = body.country
     if "locale" in sent and body.locale:
         user.locale = body.locale
+    if "auto_join_next_board" in sent and body.auto_join_next_board is not None:
+        if body.auto_join_next_board != user.auto_join_next_board:
+            user.auto_join_next_board = body.auto_join_next_board
+            audit.record(
+                db,
+                actor=user.id,
+                action="profile.auto_join_updated",
+                target_type="user",
+                target_id=user.id,
+                reason="Member updated auto-join next board setting",
+                metadata={"enabled": body.auto_join_next_board},
+            )
+        if user.auto_join_next_board:
+            from app.modules.board.gifting import decide_upgrade_offer, pending_upgrade_offer
+
+            offer = pending_upgrade_offer(db, user.id)
+            if offer is not None:
+                try:
+                    db.flush()
+                    decide_upgrade_offer(
+                        db, offer.id, decision="accept", actor=user.id, auto_joined=True
+                    )
+                except ApiError:
+                    pass
     if sent & {"phone", "whatsapp"}:
         contact = db.get(UserContact, user.id) or UserContact(user_id=user.id)
         fields: dict[str, str] = {}

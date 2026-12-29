@@ -17,6 +17,58 @@ function Status({ state }: { state: { ok: boolean; text: string } | null }) {
   );
 }
 
+/** Lets a member opt into automatic next-board joining as soon as 4 Sparks gift them. */
+export function AutoJoinForm({ me }: { me: S["Me"] }) {
+  const router = useRouter();
+  const [enabled, setEnabled] = useState(me.auto_join_next_board ?? false);
+  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function toggle(checked: boolean) {
+    setBusy(true);
+    setState(null);
+    const { data, error } = await api.PATCH("/api/v1/me", {
+      body: { auto_join_next_board: checked },
+    });
+    setBusy(false);
+    if (error) {
+      setState({ ok: false, text: errorMessage(error) });
+      return;
+    }
+    setEnabled(data?.auto_join_next_board ?? checked);
+    setState({
+      ok: true,
+      text: checked
+        ? "Auto-join enabled. We’ll move you up automatically after 4 gifts."
+        : "Auto-join turned off. You’ll get a 24-hour countdown popup instead.",
+    });
+    router.refresh();
+  }
+
+  return (
+    <div className="grid gap-3">
+      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
+        <span>
+          <span className="block font-medium">Auto-join next board automatically</span>
+          <span className="block text-sm text-muted">
+            As soon as 4 Sparks gift you on your board, RISE 20 automatically joins the next level
+            for you and starts your 24-hour gift countdown — protecting your account from the
+            24-hour system takeover.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={busy}
+          onChange={(e) => void toggle(e.target.checked)}
+          className="size-5 shrink-0 accent-gold"
+        />
+      </label>
+      <Status state={state} />
+    </div>
+  );
+}
+
 export function DetailsForm({ me }: { me: S["Me"] }) {
   const router = useRouter();
   const [state, setState] = useState<{ ok: boolean; text: string } | null>(null);

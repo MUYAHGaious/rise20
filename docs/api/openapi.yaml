@@ -5334,12 +5334,19 @@ components:
           - pending
           - accepted
           - declined
+          - expired
           title: Status
           type: string
         created_at:
           format: date-time
           title: Created At
           type: string
+        expires_at:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Expires At
         decided_at:
           anyOf:
           - format: date-time
@@ -5352,6 +5359,7 @@ components:
       - target_board
       - status
       - created_at
+      - expires_at
       - decided_at
       title: BoardUpgradeOfferOut
       type: object
@@ -6474,6 +6482,11 @@ components:
           description: How many members this one invited have a confirmed seat (brief §4).
           title: Downline Confirmed
           type: integer
+        auto_join_next_board:
+          default: false
+          description: When true, automatically joins the next board once 4 Sparks gift this member.
+          title: Auto Join Next Board
+          type: boolean
         locale:
           enum:
           - en
@@ -8205,6 +8218,12 @@ components:
           - type: 'null'
           default: null
           title: Locale
+        auto_join_next_board:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Auto Join Next Board
       title: UpdateProfileRequest
       type: object
     VerifyEmailRequest:

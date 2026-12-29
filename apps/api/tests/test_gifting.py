@@ -1220,3 +1220,139 @@ def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
         reason="test cleanup",
     )
     db.commit()
+
+
+def test_upgrade_offer_has_24h_expiry_and_expired_offer_transfers_account_to_system(
+    api: Api, db: Session
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import BoardUpgradeOffer
+    from app.modules.board.gifting import enforce_expired_upgrades
+
+    emails = _register_many(api, db, 15)
+    seat_map = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seat_map)
+    legend_id = user_id(db, emails[0])
+
+    sign_in(api, {"email": emails[0], "password": PASSWORD})
+    for s in (12, 13, 14, 15):
+        assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+
+    offer_json = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+    assert offer_json is not None
+    assert offer_json["expires_at"] is not None
+    expires_at = datetime.fromisoformat(offer_json["expires_at"])
+    remaining = expires_at - datetime.now(UTC)
+    assert timedelta(hours=23) < remaining <= timedelta(hours=24, minutes=1)
+
+    # Simulate missing the 24-hour deadline -> system takes over the account.
+    db.execute(
+        update(BoardUpgradeOffer)
+        .where(BoardUpgradeOffer.id == uuid.UUID(offer_json["id"]))
+        .values(expires_at=datetime.now(UTC) - timedelta(minutes=1))
+    )
+    db.commit()
+
+    assert enforce_expired_upgrades(db) == 1
+    db.commit()
+
+    with Session(api.engine) as s:
+        offer = s.get(BoardUpgradeOffer, uuid.UUID(offer_json["id"]))
+        assert offer is not None
+        assert offer.status == "expired"
+        legend = s.get(User, legend_id)
+        assert legend is not None
+        assert legend.account_status == "suspended"
+        assert legend.system_owned_at is not None
+
+    # Sessions were revoked; Legend can no longer access their account.
+    assert api.client.get("/api/v1/me").status_code == 401
+
+
+def test_auto_join_setting_automatically_joins_next_board_after_four_sparks(
+    api: Api, db: Session
+) -> None:
+    from app.db.models import Gift
+
+    emails = _register_many(api, db, 15)
+    seat_map = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seat_map)
+    before = _group_ids(db)
+    legend_id = user_id(db, emails[0])
+
+    sign_in(api, {"email": emails[0], "password": PASSWORD})
+    updated = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["auto_join_next_board"] is True
+
+    # Right's 4 Sparks confirm -> auto-join places Legend onto GENESIS Right immediately.
+    for s in (12, 13, 14, 15):
+        assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+
+    with Session(api.engine) as s:
+        created = [g for g in _new_groups(s, before) if g.name == "GENESIS Right"]
+        assert len(created) == 1
+        ignite_id = created[0].id
+        gift = s.execute(
+            select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == legend_id)
+        ).scalar_one()
+        assert gift.status == "pending"
+
+    assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
+    assert seat_user(db, group, 1) == legend_id
+    assert seat_user(db, ignite_id, 8) == legend_id
+    assert seat_status(db, ignite_id, 8) == "pending"
+
+    notes = api.client.get("/api/v1/notifications", params={"limit": 20}).json()["items"]
+    auto_notes = [n for n in notes if n["event_type"] == "board.auto_joined" and not n["read"]]
+    assert len(auto_notes) == 1
+    assert auto_notes[0]["params"]["target_group_id"] == str(ignite_id)
+    assert auto_notes[0]["params"]["gift_deadline_at"]
+
+    # Clean up extra seat so migration downgrade round-trip stays clean.
+    apply_assignment(
+        db,
+        group_id=ignite_id,
+        seat_index=8,
+        user_id=None,
+        actor=None,
+        approver=None,
+        reason="test cleanup",
+    )
+    db.commit()
+
+
+def test_enabling_auto_join_immediately_accepts_existing_pending_offer(
+    api: Api, db: Session
+) -> None:
+    emails = _register_many(api, db, 15)
+    seat_map = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seat_map)
+    legend_id = user_id(db, emails[0])
+
+    sign_in(api, {"email": emails[0], "password": PASSWORD})
+    for s in (12, 13, 14, 15):
+        assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+
+    offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+    assert offer is not None
+    ignite_id = uuid.UUID(offer["target_board"]["id"])
+
+    # Turning on auto-join accepts the pending offer right away.
+    res = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
+    assert res.status_code == 200, res.text
+    assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
+    assert seat_user(db, ignite_id, 8) == legend_id
+
+    # Clean up extra seat so migration downgrade round-trip stays clean.
+    apply_assignment(
+        db,
+        group_id=ignite_id,
+        seat_index=8,
+        user_id=None,
+        actor=None,
+        approver=None,
+        reason="test cleanup",
+    )
+    db.commit()

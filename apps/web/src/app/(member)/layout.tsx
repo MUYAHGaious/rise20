@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/nav/AppShell";
 import { LiveUpdates } from "@/components/live/LiveUpdates";
+import { AutoJoinedCountdownModal } from "@/components/board/AutoJoinedCountdownModal";
 import { BoardSplitCelebration } from "@/components/board/BoardSplitCelebration";
 import { BoardUpgradeOfferModal } from "@/components/board/BoardUpgradeOfferModal";
 import { IncomingGiftPopup } from "@/components/board/IncomingGiftPopup";
@@ -12,6 +13,8 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
     api.GET("/api/v1/board-upgrades/pending"),
     api.GET("/api/v1/notifications", { params: { query: { limit: 20 } } }),
   ]);
+  const autoJoinNote =
+    notes?.items.find((n) => !n.read && n.event_type === "board.auto_joined") ?? null;
   const splitNote = notes?.items.find((n) => !n.read && n.event_type === "board.split") ?? null;
   const giftNote = notes?.items.find((n) => !n.read && n.event_type === "gift.pending") ?? null;
   const offer = pendingUpgrade?.offer ?? null;
@@ -25,6 +28,15 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
       <LiveUpdates />
       {offer ? (
         <BoardUpgradeOfferModal offer={offer} />
+      ) : autoJoinNote ? (
+        <AutoJoinedCountdownModal
+          notificationId={autoJoinNote.id}
+          fromBoard={autoJoinNote.params.from_board ?? "your previous board"}
+          targetBoard={autoJoinNote.params.target_board ?? "your new board"}
+          targetLevel={autoJoinNote.params.target_level ?? "next level"}
+          targetGroupId={autoJoinNote.params.target_group_id ?? null}
+          giftDeadlineAt={autoJoinNote.params.gift_deadline_at ?? null}
+        />
       ) : splitNote ? (
         <BoardSplitCelebration
           notificationId={splitNote.id}

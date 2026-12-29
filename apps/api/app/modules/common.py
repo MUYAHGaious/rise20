@@ -99,6 +99,14 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "{target_level} board unlocked!",
         "4 Sparks have gifted you on {from_board}. Join {target_board} ({target_level}) as a Spark while staying Legend on {from_board}.",
     ),
+    "board.auto_joined": (
+        "Auto-joined {target_level}!",
+        "4 Sparks gifted you on {from_board}, so auto-join placed you on {target_board} ({target_level}). Complete your gift before the countdown ends.",
+    ),
+    "account.system_owned": (
+        "Account taken over by RISE 20",
+        "You did not join the unlocked {target_level} board within 24 hours after completing 4 Sparks on {board}. Your account is now owned by the system; contact support.",
+    ),
 }
 
 

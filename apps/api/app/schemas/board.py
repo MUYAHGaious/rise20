@@ -232,6 +232,7 @@ class BoardUpgradeOfferOut(ResponseModel):
     target_board: GroupRef
     status: UpgradeOfferStatus
     created_at: datetime
+    expires_at: datetime | None
     decided_at: datetime | None
 
 

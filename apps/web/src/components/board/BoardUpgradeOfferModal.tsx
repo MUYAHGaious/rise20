@@ -11,11 +11,18 @@ import { celebrate } from "@/lib/celebrate";
 
 type BoardUpgradeOffer = components["schemas"]["BoardUpgradeOfferOut"];
 
+function formatCountdown(msLeft: number): string {
+  const clamped = Math.max(0, Math.floor(msLeft / 1000));
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = clamped % 60;
+  return [h, m, s].map((v) => String(v).padStart(2, "0")).join(":");
+}
+
 /**
  * Compulsory popup shown on a Legend's account as soon as 4+ Sparks have
- * gifted them, unlocking the next level board. There is no decline option:
- * joining automatically records their gift to the new board's Legend while
- * keeping them active on their previous board until all 8 Sparks complete.
+ * gifted them, unlocking the next level board with a 24-hour countdown.
+ * If the deadline runs out, account ownership transfers to the system.
  */
 export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) {
   const router = useRouter();
@@ -24,12 +31,24 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [enableAutoJoin, setEnableAutoJoin] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || done) return;
     if (!dialog.open) dialog.showModal();
   }, [done]);
+
+  useEffect(() => {
+    if (!offer.expires_at || done) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [offer.expires_at, done]);
+
+  const expiresMs = offer.expires_at ? new Date(offer.expires_at).getTime() : null;
+  const msLeft = expiresMs !== null ? expiresMs - nowMs : null;
+  const urgent = msLeft !== null && msLeft <= 2 * 60 * 60 * 1000;
 
   async function join() {
     setBusy(true);
@@ -38,11 +57,15 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
       params: { path: { offer_id: offer.id } },
       body: { decision: "accept" },
     });
-    setBusy(false);
     if (err) {
+      setBusy(false);
       setError(errorMessage(err));
       return;
     }
+    if (enableAutoJoin) {
+      await api.PATCH("/api/v1/me", { body: { auto_join_next_board: true } });
+    }
+    setBusy(false);
     setDone(true);
     ref.current?.close();
     void celebrate();
@@ -72,6 +95,21 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
         <h2 id={titleId} className="font-display text-2xl font-bold tracking-tight">
           {offer.target_board.level.display_name} board unlocked!
         </h2>
+
+        {msLeft !== null ? (
+          <p
+            aria-live="polite"
+            className={`mx-auto mt-3 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold tabular-nums ring-1 ${
+              urgent
+                ? "bg-declined/15 text-declined-text ring-declined"
+                : "bg-gold/15 text-fg ring-gold/70"
+            }`}
+          >
+            <span>Time left to join:</span>
+            <span className="font-mono font-bold">{formatCountdown(msLeft)}</span>
+          </p>
+        ) : null}
+
         <p className="mt-3 text-sm leading-relaxed text-muted">
           4+ Sparks have gifted you on{" "}
           <span className="font-medium text-fg">{offer.from_board_name}</span>, unlocking{" "}
@@ -82,6 +120,21 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
           4 Sparks finish — joining automatically gifts the{" "}
           {offer.target_board.level.display_name} Legend and places you as a Spark.
         </p>
+
+        <p className="mt-3 rounded-xl bg-declined/10 px-3.5 py-2 text-xs font-medium text-declined-text ring-1 ring-declined/50">
+          Join within 24 hours — if the countdown runs out, your account will be taken over by the
+          system.
+        </p>
+
+        <label className="mt-4 flex cursor-pointer items-center justify-center gap-2 text-sm text-muted">
+          <input
+            type="checkbox"
+            checked={enableAutoJoin}
+            onChange={(e) => setEnableAutoJoin(e.target.checked)}
+            className="size-4 accent-gold"
+          />
+          <span>Enable auto-join for future levels</span>
+        </label>
 
         {error ? (
           <p
@@ -97,7 +150,7 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
           autoFocus
           disabled={busy}
           onClick={() => void join()}
-          className={`${buttonPrimary} mt-6 w-full`}
+          className={`${buttonPrimary} mt-5 w-full`}
         >
           {busy
             ? "Joining & gifting…"

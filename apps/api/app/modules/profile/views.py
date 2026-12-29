@@ -39,5 +39,6 @@ def me_view(db: Session, user: User) -> Me:
         level=level_ref(db, user.current_level_id),
         upline=member_ref(upline) if upline else None,
         downline_confirmed=confirmed_downline_count(db, user.id),
+        auto_join_next_board=user.auto_join_next_board,
         locale=user.locale,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
     )

@@ -30,6 +30,8 @@ const NOTE_EMBLEM: Record<string, EmblemName> = {
   "board.completed": "summit",
   "board.split": "ascend",
   "board.upgrade_offer": "star",
+  "board.auto_joined": "ascend",
+  "account.system_owned": "bell",
 };
 
 export default async function HomePage() {
