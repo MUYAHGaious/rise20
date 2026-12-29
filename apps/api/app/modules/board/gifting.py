@@ -22,7 +22,7 @@ import uuid
 from datetime import timedelta
 from typing import Final, Literal, cast
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -33,15 +33,16 @@ from app.db.models import (
     CommunityLevel,
     Gift,
     GroupPosition,
+    Notification,
     StatusEvent,
     User,
 )
 from app.domain.board import seat
 from app.errors import ApiError
-from app.modules.board.service import ROLE_LABEL, create_group, group_or_404, open_join_seat
+from app.modules.board.service import ROLE_LABEL, create_group, group_or_404
 from app.modules.common import member_ref, users_by_id
 from app.modules.notifications.service import notify
-from app.security.sessions import now, revoke_all
+from app.security.sessions import STAFF, now, revoke_all
 
 # The four progression stages, in order (gifting-board brief §4).
 STAGES: Final = ("spark", "builder", "guide", "legend")
@@ -59,6 +60,8 @@ LEFT_BRANCH_SEATS: Final = (2, 4, 5, 8, 9, 10, 11)
 RIGHT_BRANCH_SEATS: Final = (3, 6, 7, 12, 13, 14, 15)
 LEFT_SPARK_SEATS: Final = (8, 9, 10, 11)
 RIGHT_SPARK_SEATS: Final = (12, 13, 14, 15)
+LEFT_INNER_SEATS: Final = (2, 4, 5)
+RIGHT_INNER_SEATS: Final = (3, 6, 7)
 BRANCH_SEATS: Final[dict[SplitBranch, tuple[int, ...]]] = {
     "left": LEFT_BRANCH_SEATS,
     "right": RIGHT_BRANCH_SEATS,
@@ -250,13 +253,137 @@ def create_gift(
     return gift
 
 
+def _mark_gift_notifications_read(
+    db: Session, group_id: uuid.UUID, recipient_id: uuid.UUID
+) -> None:
+    """Mark unread gift.pending notifications for this board/recipient as read."""
+    for note in db.execute(
+        select(Notification).where(
+            Notification.user_id == recipient_id,
+            Notification.event_type == "gift.pending",
+            Notification.read_at.is_(None),
+        )
+    ).scalars():
+        if note.params.get("group_id") == str(group_id):
+            note.read_at = now()
+
+
+def _is_legend_system_owned(db: Session, user_id: uuid.UUID) -> bool:
+    user = db.get(User, user_id)
+    if user is None:
+        return True
+    return user.account_status == "suspended" or user.system_owned_at is not None
+
+
+def _maybe_promote_spark_inward(
+    db: Session,
+    group_id: uuid.UUID,
+    user_id: uuid.UUID,
+    *,
+    actor: uuid.UUID | None,
+) -> int | None:
+    """Slide a newly confirmed Spark into an open Guide/Builder seat on the same side.
+
+    Applies strictly from IGNITE upward (GENESIS boards keep their fixed seating).
+    Filling order is Guide -> Builder 1 -> Builder 2 (left: 2, 4, 5; right: 3, 6, 7).
+    Once a branch's inner seats are all occupied, nothing slides.
+    """
+    group = db.get(CommunityGroup, group_id)
+    if group is None or group.status != "active":
+        return None
+    level = db.get(CommunityLevel, group.level_id)
+    if level is None or level.code == "GENESIS":
+        return None
+    pos = db.execute(
+        select(GroupPosition)
+        .where(GroupPosition.group_id == group_id, GroupPosition.user_id == user_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if pos is None or pos.status != "confirmed" or pos.seat_index not in SPARK_SEATS:
+        return None
+
+    if pos.seat_index in LEFT_SPARK_SEATS:
+        if group.left_split_at is not None:
+            return None
+        inner_seats = LEFT_INNER_SEATS
+    else:
+        if group.right_split_at is not None:
+            return None
+        inner_seats = RIGHT_INNER_SEATS
+
+    candidates = {
+        p.seat_index: p
+        for p in db.execute(
+            select(GroupPosition)
+            .where(GroupPosition.group_id == group_id, GroupPosition.seat_index.in_(inner_seats))
+            .with_for_update()
+        ).scalars()
+    }
+    target_pos: GroupPosition | None = None
+    for idx in inner_seats:
+        cand = candidates.get(idx)
+        if cand is not None and cand.user_id is None:
+            target_pos = cand
+            break
+    if target_pos is None:
+        return None
+
+    old_seat = pos.seat_index
+    assigned_at = pos.assigned_at
+    pos.user_id = None
+    pos.status = "open"
+    pos.assigned_at = None
+    db.flush()
+
+    target_pos.user_id = user_id
+    target_pos.status = "confirmed"
+    target_pos.assigned_at = assigned_at or now()
+    db.flush()
+
+    new_role = ROLE_LABEL[seat(target_pos.seat_index).role]
+    db.add(
+        StatusEvent(
+            subject_user_id=user_id,
+            event_type="seat.promoted_inward",
+            old_status=str(old_seat),
+            new_status=str(target_pos.seat_index),
+            actor_user_id=actor,
+            reason=f"Promoted into open {new_role} seat on confirmation",
+        )
+    )
+    audit.record(
+        db,
+        actor=actor,
+        action="seat.promoted_inward",
+        target_type="group",
+        target_id=group.id,
+        reason=f"Spark seat {old_seat} promoted inward to {new_role} seat {target_pos.seat_index}",
+        metadata={"member": str(user_id), "from_seat": old_seat, "to_seat": target_pos.seat_index},
+    )
+    notify(
+        db,
+        user_id,
+        "seat.promoted_inward",
+        board=group.name,
+        role=new_role,
+        seat=str(target_pos.seat_index),
+    )
+    return target_pos.seat_index
+
+
 def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
-    """The Legend confirms a gift: "I received this amount from this person"."""
+    """The Legend (or staff if the Legend is system-owned/suspended) confirms a gift."""
     gift = _gift_or_404(db, gift_id)
     if gift.status != "pending":
         raise ApiError(409, "Only a pending gift can be confirmed.")
     if gift.recipient_user_id != actor:
-        raise ApiError(403, "Only the Legend who receives this gift can confirm it.")
+        actor_user = db.get(User, actor)
+        if not (
+            actor_user is not None
+            and actor_user.role in STAFF
+            and _is_legend_system_owned(db, gift.recipient_user_id)
+        ):
+            raise ApiError(403, "Only the Legend who receives this gift can confirm it.")
     gift.status = "confirmed"
     gift.confirmed_at = now()
     gift.confirmed_by = actor
@@ -281,8 +408,9 @@ def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
     )
     group = db.get(CommunityGroup, gift.group_id)
     notify(db, gift.giver_user_id, "gift.confirmed", board=group.name if group else "")
+    _mark_gift_notifications_read(db, gift.group_id, gift.recipient_user_id)
     # The gift is the Spark's welcome step: confirming it confirms their seat,
-    # which may advance their upline and split the board - no staff action.
+    # which may slide them inward (IGNITE+), advance their upline, and split the board.
     giver_position = db.execute(
         select(GroupPosition).where(
             GroupPosition.group_id == gift.group_id,
@@ -302,10 +430,82 @@ def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
             )
         )
         db.flush()
+        _maybe_promote_spark_inward(db, gift.group_id, gift.giver_user_id, actor=actor)
         maybe_advance_upline(db, gift.giver_user_id, actor=actor)
         maybe_auto_split(db, gift.group_id, actor=actor)
     maybe_offer_legend_upgrade(db, gift.group_id)
     return gift
+
+
+def confirm_seat_and_sync_gift(
+    db: Session,
+    *,
+    group: CommunityGroup,
+    position: GroupPosition,
+    actor: uuid.UUID,
+) -> None:
+    """Confirm a pending seat from the board, syncing any pending gift and sliding inward."""
+    assert position.user_id is not None
+    member_id = position.user_id
+    position.status = "confirmed"
+    db.add(
+        StatusEvent(
+            subject_user_id=member_id,
+            event_type="seat.confirmed",
+            old_status="pending",
+            new_status=str(position.seat_index),
+            actor_user_id=actor,
+            reason="confirmed by the Legend from the board",
+        )
+    )
+    notify(db, member_id, "seat.confirmed", board=group.name)
+    audit.record(
+        db,
+        actor=actor,
+        approver=None,
+        action="seat.confirm",
+        target_type="group",
+        target_id=group.id,
+        reason="Legend confirmed the seat from the board",
+        metadata={"seat": position.seat_index, "member": str(member_id)},
+    )
+    pending_gift = db.execute(
+        select(Gift).where(
+            Gift.group_id == group.id,
+            Gift.giver_user_id == member_id,
+            Gift.status == "pending",
+        )
+    ).scalar_one_or_none()
+    if pending_gift is not None:
+        pending_gift.status = "confirmed"
+        pending_gift.confirmed_at = now()
+        pending_gift.confirmed_by = actor
+        db.add(
+            StatusEvent(
+                subject_user_id=member_id,
+                event_type="gift.confirmed",
+                old_status="pending",
+                new_status="confirmed",
+                actor_user_id=actor,
+                reason="Confirmed via board seat",
+            )
+        )
+        audit.record(
+            db,
+            actor=actor,
+            action="gift.confirm",
+            target_type="gift",
+            target_id=pending_gift.id,
+            reason="Synced with board seat confirmation",
+            metadata={"amount": pending_gift.amount},
+        )
+        notify(db, member_id, "gift.confirmed", board=group.name)
+        _mark_gift_notifications_read(db, group.id, pending_gift.recipient_user_id)
+    db.flush()
+    _maybe_promote_spark_inward(db, group.id, member_id, actor=actor)
+    maybe_advance_upline(db, member_id, actor=actor)
+    maybe_auto_split(db, group.id, actor=actor)
+    maybe_offer_legend_upgrade(db, group.id)
 
 
 def dispute_gift(db: Session, gift_id: uuid.UUID, *, reason: str, actor: uuid.UUID) -> Gift:
@@ -651,10 +851,31 @@ def sweep_ready_boards(db: Session) -> int:
             splits += 1
         if maybe_offer_legend_upgrade(db, gid) is not None:
             offers += 1
-    expired = enforce_expired_upgrades(db)
-    if splits or offers or expired:
+    expired_upgrades = enforce_expired_upgrades(db)
+    expired_gifts = enforce_expired_gifts(db)
+    if splits or offers or expired_upgrades or expired_gifts:
         db.commit()
     return splits
+
+
+def _notify_staff_legend_takeover(
+    db: Session, group: CommunityGroup | None, legend_user: User
+) -> None:
+    if group is None or group.status != "active":
+        return
+    staff_ids = list(
+        db.execute(
+            select(User.id).where(User.role.in_(STAFF), User.account_status == "active")
+        ).scalars()
+    )
+    for sid in staff_ids:
+        notify(
+            db,
+            sid,
+            "board.legend_system_owned",
+            legend=legend_user.display_name,
+            board=group.name,
+        )
 
 
 def _take_over_account_for_expired_offer(db: Session, offer: BoardUpgradeOffer) -> None:
@@ -698,6 +919,7 @@ def _take_over_account_for_expired_offer(db: Session, offer: BoardUpgradeOffer) 
             board=from_group.name if from_group is not None else "your board",
             target_level=target_level.display_name if target_level is not None else "next",
         )
+        _notify_staff_legend_takeover(db, from_group, user)
 
 
 def enforce_expired_upgrades(db: Session) -> int:
@@ -716,6 +938,81 @@ def enforce_expired_upgrades(db: Session) -> int:
     for offer in expired_offers:
         _take_over_account_for_expired_offer(db, offer)
     return len(expired_offers)
+
+
+def enforce_expired_gifts(db: Session) -> int:
+    """Vacate pending Spark seats and take over accounts whose 24h gift deadline elapsed.
+
+    Disputed gifts have status ``disputed`` and are skipped until staff resolve them.
+    """
+    cutoff = now() - timedelta(hours=gift_payment_hours(db))
+    expired_gifts = list(
+        db.execute(
+            select(Gift)
+            .where(Gift.status == "pending", Gift.created_at <= cutoff)
+            .with_for_update(skip_locked=True)
+        ).scalars()
+    )
+    enforced = 0
+    for gift in expired_gifts:
+        pos = db.execute(
+            select(GroupPosition)
+            .where(
+                GroupPosition.group_id == gift.group_id,
+                GroupPosition.user_id == gift.giver_user_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if pos is None or pos.status != "pending" or pos.seat_index not in SPARK_SEATS:
+            continue
+        group = db.get(CommunityGroup, gift.group_id)
+        level = db.get(CommunityLevel, group.level_id) if group is not None else None
+        gift.status = "resolved"
+        gift.resolved_at = now()
+        gift.resolution_note = (
+            "Expired: 24-hour gift window missed; seat vacated and account taken over by system"
+        )
+        pos.user_id = None
+        pos.status = "open"
+        pos.assigned_at = None
+        giver = db.get(User, gift.giver_user_id)
+        audit.record(
+            db,
+            actor=None,
+            action="account.system_takeover",
+            target_type="user",
+            target_id=gift.giver_user_id,
+            reason="Missed 24-hour gift deadline after joining board",
+            metadata={"gift": str(gift.id), "group": str(gift.group_id)},
+        )
+        if (
+            giver is not None
+            and giver.account_status == "active"
+            and giver.role != "super_administrator"
+        ):
+            giver.account_status = "suspended"
+            giver.system_owned_at = now()
+            revoke_all(db, giver.id)
+            db.add(
+                StatusEvent(
+                    subject_user_id=giver.id,
+                    event_type="account.system_owned",
+                    old_status="active",
+                    new_status="suspended",
+                    actor_user_id=None,
+                    reason="Missed 24-hour gift deadline after joining board",
+                )
+            )
+            notify(
+                db,
+                giver.id,
+                "account.system_owned",
+                board=group.name if group is not None else "your board",
+                target_level=level.display_name if level is not None else "next",
+            )
+            _notify_staff_legend_takeover(db, group, giver)
+        enforced += 1
+    return enforced
 
 
 def _bump_user_level(
@@ -806,12 +1103,39 @@ def _create_separate_level_board(db: Session, next_level: CommunityLevel) -> Com
 def _pick_upgrade_seat(db: Session, group: CommunityGroup) -> tuple[int, bool] | None:
     """Choose a seat on a separate next-level board.
 
+    Empty brand-new boards seat the founding pioneer at Legend seat 1.
+    Non-empty boards always seat joiners in an open Spark seat (left branch
+    first, excluding already-split branches) so joining always triggers a gift.
+    On IGNITE+ boards, confirming a Spark slides them inward into any open
+    Guide/Builder seat on that side.
+
     Returns ``(seat_index, is_founding_legend)`` or ``None`` if full.
     """
     if _is_empty_board(db, group.id):
         return (1, True)
-    join_seat = open_join_seat(
-        db, group.id, branch="left", exclude_branches=_closed_branches(group)
+    closed = _closed_branches(group)
+    excluded: list[int] = []
+    if "left" in closed:
+        excluded.extend(LEFT_SPARK_SEATS)
+    if "right" in closed:
+        excluded.extend(RIGHT_SPARK_SEATS)
+    stmt = select(GroupPosition.seat_index).where(
+        GroupPosition.group_id == group.id,
+        GroupPosition.user_id.is_(None),
+        GroupPosition.seat_index >= 8,
+    )
+    if excluded:
+        stmt = stmt.where(GroupPosition.seat_index.not_in(excluded))
+    join_seat = next(
+        iter(
+            db.execute(
+                stmt.order_by(
+                    case((GroupPosition.seat_index.in_(LEFT_SPARK_SEATS), 0), else_=1),
+                    GroupPosition.seat_index,
+                )
+            ).scalars()
+        ),
+        None,
     )
     if join_seat is not None:
         return (join_seat, False)

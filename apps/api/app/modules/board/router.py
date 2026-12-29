@@ -29,6 +29,7 @@ from app.errors import ApiError
 from app.modules.board.gifting import (
     advancement_hours,
     confirm_gift,
+    confirm_seat_and_sync_gift,
     create_gift,
     decide_upgrade_offer,
     dispute_gift,
@@ -569,12 +570,31 @@ def split_board_route(group_id: uuid.UUID, current: Member, db: Db) -> BoardView
 def _confirm_seat_on_group(
     db: Db, current: Member, group_id: uuid.UUID, seat_index: int
 ) -> BoardView:
+    group = group_or_404(db, group_id)
     mine = seat_of(db, current.user.id, group_id)
-    if mine is None:
-        raise ApiError(404, "You're not on that board.", code="no_board")
-    if mine.seat_index != 1:
-        raise ApiError(403, "Only the Legend can confirm a seat.")
-    group = group_or_404(db, mine.group_id)
+    is_legend = mine is not None and mine.seat_index == 1
+    if not is_legend:
+        legend_pos = db.execute(
+            select(GroupPosition).where(
+                GroupPosition.group_id == group_id, GroupPosition.seat_index == 1
+            )
+        ).scalar_one_or_none()
+        legend_user = (
+            db.get(User, legend_pos.user_id)
+            if legend_pos is not None and legend_pos.user_id is not None
+            else None
+        )
+        staff_override = (
+            current.user.role in STAFF
+            and legend_user is not None
+            and (
+                legend_user.account_status == "suspended" or legend_user.system_owned_at is not None
+            )
+        )
+        if not staff_override:
+            if mine is None:
+                raise ApiError(404, "You're not on that board.", code="no_board")
+            raise ApiError(403, "Only the Legend can confirm a seat.")
     position = db.execute(
         select(GroupPosition)
         .where(GroupPosition.group_id == group.id, GroupPosition.seat_index == seat_index)
@@ -584,35 +604,13 @@ def _confirm_seat_on_group(
         raise ApiError(404, "That seat is open, there is nobody to confirm.")
     if position.status == "confirmed":
         raise ApiError(409, "That seat is already confirmed.")
-    position.status = "confirmed"
-    db.add(
-        StatusEvent(
-            subject_user_id=position.user_id,
-            event_type="seat.confirmed",
-            old_status="pending",
-            new_status=str(seat_index),
-            actor_user_id=current.user.id,
-            reason="confirmed by the Legend from the board",
-        )
-    )
-    notify(db, position.user_id, "seat.confirmed", board=group.name)
-    audit.record(
-        db,
-        actor=current.user.id,
-        approver=None,
-        action="seat.confirm",
-        target_type="group",
-        target_id=group.id,
-        reason="Legend confirmed the seat from the board",
-        metadata={"seat": seat_index, "member": str(position.user_id)},
-    )
-    db.flush()
-    maybe_advance_upline(db, position.user_id, actor=current.user.id)
-    maybe_auto_split(db, group.id, actor=current.user.id)
-    maybe_offer_legend_upgrade(db, group.id)
+    confirm_seat_and_sync_gift(db, group=group, position=position, actor=current.user.id)
     db.commit()
-    updated = seat_of(db, current.user.id, group.id) or seat_of(db, current.user.id)
-    target_group_id = updated.group_id if updated is not None else mine.group_id
+    if is_legend:
+        updated = seat_of(db, current.user.id, group.id) or seat_of(db, current.user.id)
+        target_group_id = updated.group_id if updated is not None else group.id
+    else:
+        target_group_id = group.id
     return board_view(db, group_or_404(db, target_group_id), current.user)
 
 

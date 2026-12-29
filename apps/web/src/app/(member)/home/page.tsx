@@ -32,6 +32,8 @@ const NOTE_EMBLEM: Record<string, EmblemName> = {
   "board.upgrade_offer": "star",
   "board.auto_joined": "ascend",
   "account.system_owned": "bell",
+  "seat.promoted_inward": "ascend",
+  "board.legend_system_owned": "bell",
 };
 
 export default async function HomePage() {
@@ -96,14 +98,10 @@ export default async function HomePage() {
           >
             <InviteIcon size={22} className="shrink-0 text-accent" />
             <span className="min-w-0 flex-1 text-sm leading-snug">
-              <span className="block font-semibold">
-                Invite {2 - me.downline_confirmed} more{" "}
-                {me.downline_confirmed === 1 ? "person" : "people"} to move up
-              </span>
+              <span className="block font-semibold">Invite friends to grow your board</span>
               <span className="block text-muted">
-                {me.downline_confirmed === 1
-                  ? "1 of your 2 invites has a confirmed seat. You need 2 before your next board."
-                  : "You need 2 invited members with confirmed seats before your next board."}
+                Share your invite link to help your side fill faster and split sooner.
+                {me.downline_confirmed > 0 ? ` (${me.downline_confirmed} confirmed invite so far.)` : ""}
               </span>
             </span>
             <ChevronRightIcon className="shrink-0 text-muted" />

@@ -2,7 +2,7 @@ import { AppShell } from "@/components/nav/AppShell";
 import { LiveUpdates } from "@/components/live/LiveUpdates";
 import { AutoJoinedCountdownModal } from "@/components/board/AutoJoinedCountdownModal";
 import { BoardSplitCelebration } from "@/components/board/BoardSplitCelebration";
-import { BoardUpgradeOfferModal } from "@/components/board/BoardUpgradeOfferModal";
+import { DismissibleUpgradeOfferModal } from "@/components/board/DismissibleUpgradeOfferModal";
 import { IncomingGiftPopup } from "@/components/board/IncomingGiftPopup";
 import { isStaff, requireMember } from "@/lib/api/server";
 
@@ -27,7 +27,7 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
     >
       <LiveUpdates />
       {offer ? (
-        <BoardUpgradeOfferModal offer={offer} />
+        <DismissibleUpgradeOfferModal offer={offer} />
       ) : autoJoinNote ? (
         <AutoJoinedCountdownModal
           notificationId={autoJoinNote.id}

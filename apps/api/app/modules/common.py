@@ -107,6 +107,14 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "Account taken over by RISE 20",
         "You did not join the unlocked {target_level} board within 24 hours after completing 4 Sparks on {board}. Your account is now owned by the system; contact support.",
     ),
+    "seat.promoted_inward": (
+        "You moved up a seat!",
+        "Your gift on {board} was confirmed, moving you up to {role} (seat {seat}).",
+    ),
+    "board.legend_system_owned": (
+        "Board Legend taken over by RISE 20",
+        "{legend} on {board} missed the 24-hour deadline. Staff can now confirm remaining Sparks on that board.",
+    ),
 }
 
 

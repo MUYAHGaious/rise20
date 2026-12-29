@@ -1186,8 +1186,12 @@ def test_four_confirmed_sparks_unlock_next_level_and_legend_stays_on_both_boards
         assert gift_notes[0]["params"]["group_id"] == str(ignite_id)
 
         # Confirming the gift flips the upgraded Legend's Spark seat on IGNITE to confirmed.
+        # Because IGNITE has open Left inner seats (2, 4, 5), the member automatically slides
+        # inward into Left Guide seat 2 and Spark seat 8 opens back up.
         assert api.client.post(f"/api/v1/gifts/{gift.id}/confirm").status_code == 200
-        assert seat_status(db, ignite_id, 8) == "confirmed"
+        assert seat_user(db, ignite_id, 2) == legend_id
+        assert seat_status(db, ignite_id, 2) == "confirmed"
+        assert seat_user(db, ignite_id, 8) is None
 
         # Legend finishes confirming Left's 4 Sparks on GENESIS -> GENESIS archives & kicks Legend out.
         sign_in(api, {"email": emails[0], "password": PASSWORD})
@@ -1479,3 +1483,246 @@ def test_enabling_auto_join_immediately_accepts_existing_pending_offer(
         finally:
             # Clean up extra seat so migration downgrade round-trip stays clean.
             _vacate_user_seat(db, ignite_id, legend_id)
+
+
+def test_auto_slide_fills_new_ignite_board_left_first_and_splits_after_7_joiners(
+    api: Api, db: Session
+) -> None:
+    """On a brand-new IGNITE board (only seat 1 filled), joiners enter as Sparks, gift
+    the Legend, and the first 3 slide inward (Guide 2, Builder 4, Builder 5). Joiners
+    4-7 stay at Sparks 8-11, triggering an IGNITE Left split after 7 confirmed joiners."""
+    from app.db.models import BoardUpgradeOffer
+
+    emails = _register_many(api, db, 8)  # 1 founding IGNITE Legend + 7 joiners
+    rooney = emails[0]
+    rooney_id = user_id(db, rooney)
+    joiners = emails[1:]
+    ignite_id = make_board(db, {1: rooney}, level_code="IGNITE")
+    before = _group_ids(db)
+
+    # Create a separate ASCEND board isn't needed: auto-creation handles it.
+    with _isolate_level_boards(db, "IGNITE", keep_ids={ignite_id}):
+        for i, email in enumerate(joiners):
+            j_id = user_id(db, email)
+            # Seat joiner on Spark seat chosen by _pick_upgrade_seat via create_group/gift flow.
+            from app.modules.board.gifting import (
+                _pick_upgrade_seat,  # pyright: ignore[reportPrivateUsage]
+                create_gift,
+            )
+
+            grp = db.get(CommunityGroup, ignite_id)
+            assert grp is not None
+            picked = _pick_upgrade_seat(db, grp)
+            assert picked is not None
+            seat_idx, is_founding = picked
+            assert not is_founding
+            expected_entry = (8, 8, 8, 8, 9, 10, 11)[i]
+            assert seat_idx == expected_entry
+            apply_assignment(
+                db,
+                group_id=ignite_id,
+                seat_index=seat_idx,
+                user_id=j_id,
+                actor=None,
+                approver=None,
+                reason="test join",
+            )
+            gift = create_gift(db, group_id=ignite_id, giver_user_id=j_id, actor=j_id)
+            db.commit()
+
+            sign_in(api, {"email": rooney, "password": PASSWORD})
+            res = api.client.post(f"/api/v1/gifts/{gift.id}/confirm")
+            assert res.status_code == 200, res.text
+
+            if i == 0:
+                assert seat_user(db, ignite_id, 2) == j_id
+                assert seat_user(db, ignite_id, 8) is None
+            elif i == 1:
+                assert seat_user(db, ignite_id, 4) == j_id
+                assert seat_user(db, ignite_id, 8) is None
+            elif i == 2:
+                assert seat_user(db, ignite_id, 5) == j_id
+                assert seat_user(db, ignite_id, 8) is None
+            elif i == 3:
+                assert seat_user(db, ignite_id, 8) == j_id
+
+        with Session(api.engine) as s:
+            cg = s.get(CommunityGroup, ignite_id)
+            assert cg is not None
+            assert cg.status == "active"
+            assert cg.left_split_at is not None
+            assert cg.right_split_at is None
+            assert seat_user(s, ignite_id, 1) == rooney_id
+
+            created = [g for g in _new_groups(s, before) if g.name == "IGNITE Left"]
+            assert len(created) == 1
+            left_board = created[0]
+            lv = s.get(CommunityLevel, left_board.level_id)
+            assert lv is not None
+            assert lv.code == "IGNITE"
+            # Joiner 1 (Guide 2) -> Legend (1), Joiners 2-3 -> Guides (2,3), Joiners 4-7 -> Builders (4-7)
+            assert seat_user(s, left_board.id, 1) == user_id(s, joiners[0])
+            assert seat_user(s, left_board.id, 2) == user_id(s, joiners[1])
+            assert seat_user(s, left_board.id, 3) == user_id(s, joiners[2])
+            assert seat_user(s, left_board.id, 4) == user_id(s, joiners[3])
+            assert seat_user(s, left_board.id, 7) == user_id(s, joiners[6])
+
+            # Rooney unlocked an ASCEND upgrade offer after gift #4.
+            offer = s.execute(
+                select(BoardUpgradeOffer).where(
+                    BoardUpgradeOffer.user_id == rooney_id,
+                    BoardUpgradeOffer.from_group_id == ignite_id,
+                )
+            ).scalar_one_or_none()
+            assert offer is not None
+            ascend_lv = s.get(CommunityLevel, offer.target_level_id)
+            assert ascend_lv is not None
+            assert ascend_lv.code == "ASCEND"
+
+
+def test_direct_board_seat_confirm_syncs_pending_gift(api: Api, db: Session) -> None:
+    from app.db.models import Gift, Notification
+
+    legend = register_and_verify(api)
+    spark = register_and_verify(api)
+    group = make_board(db, {1: legend["email"], 8: spark["email"]})
+    legend_id = user_id(db, legend["email"])
+
+    sign_in(api, spark)
+    gift = api.client.post("/api/v1/gifts", json={"group_id": str(group)}).json()
+    assert gift["status"] == "pending"
+
+    sign_in(api, legend)
+    res = api.client.post(f"/api/v1/groups/{group}/seats/8/confirm")
+    assert res.status_code == 200, res.text
+    assert seat_status(db, group, 8) == "confirmed"
+
+    with Session(api.engine) as s:
+        row = s.get(Gift, uuid.UUID(gift["id"]))
+        assert row is not None
+        assert row.status == "confirmed"
+        assert row.confirmed_by == legend_id
+        unread_notes = list(
+            s.execute(
+                select(Notification).where(
+                    Notification.user_id == legend_id,
+                    Notification.event_type == "gift.pending",
+                    Notification.read_at.is_(None),
+                )
+            ).scalars()
+        )
+        assert not any(
+            isinstance(n.params, dict) and n.params.get("group_id") == str(group)
+            for n in unread_notes
+        )
+
+
+def test_expired_pending_gift_after_24h_vacates_seat_and_takes_over_account_unless_disputed(
+    api: Api, db: Session
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import Gift
+    from app.modules.board.gifting import enforce_expired_gifts
+
+    legend = register_and_verify(api)
+    spark_late = register_and_verify(api)
+    spark_disputed = register_and_verify(api)
+    group = make_board(db, {1: legend["email"], 8: spark_late["email"], 9: spark_disputed["email"]})
+    late_id = user_id(db, spark_late["email"])
+    disputed_id = user_id(db, spark_disputed["email"])
+
+    sign_in(api, spark_late)
+    late_gift = api.client.post("/api/v1/gifts", json={"group_id": str(group)}).json()
+    sign_in(api, spark_disputed)
+    disp_gift = api.client.post("/api/v1/gifts", json={"group_id": str(group)}).json()
+    assert (
+        api.client.post(
+            f"/api/v1/gifts/{disp_gift['id']}/dispute", json={"reason": "Waiting on receipt"}
+        ).status_code
+        == 200
+    )
+
+    old_ts = datetime.now(UTC) - timedelta(hours=25)
+    db.execute(
+        update(Gift)
+        .where(Gift.id.in_((uuid.UUID(late_gift["id"]), uuid.UUID(disp_gift["id"]))))
+        .values(created_at=old_ts)
+    )
+    db.commit()
+
+    assert enforce_expired_gifts(db) == 1
+    db.commit()
+
+    with Session(api.engine) as s:
+        # Late non-disputed Spark: seat vacated, gift resolved, account system-owned.
+        assert seat_user(s, group, 8) is None
+        lg = s.get(Gift, uuid.UUID(late_gift["id"]))
+        assert lg is not None
+        assert lg.status == "resolved"
+        late_user = s.get(User, late_id)
+        assert late_user is not None
+        assert late_user.account_status == "suspended"
+        assert late_user.system_owned_at is not None
+
+        # Disputed Spark: paused, NOT vacated, stays active.
+        assert seat_user(s, group, 9) == disputed_id
+        dg = s.get(Gift, uuid.UUID(disp_gift["id"]))
+        assert dg is not None
+        assert dg.status == "disputed"
+        disp_user = s.get(User, disputed_id)
+        assert disp_user is not None
+        assert disp_user.account_status == "active"
+
+    # Disputed Spark is still signed in and able to call /me; late Spark would get 401.
+    assert api.client.get("/api/v1/me").status_code == 200
+
+
+def test_staff_can_confirm_remaining_sparks_when_legend_is_system_owned(
+    api: Api, db: Session
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import BoardUpgradeOffer
+    from app.modules.board.gifting import enforce_expired_upgrades
+
+    emails = _register_many(api, db, 16)  # 15 board + 1 moderator
+    seat_map = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seat_map)
+    legend_id = user_id(db, emails[0])
+    make_moderator(api, db, emails[15])
+
+    # Confirm Right's 4 Sparks -> unlocks compulsory upgrade offer for Legend.
+    sign_in(api, {"email": emails[0], "password": PASSWORD})
+    for s in (12, 13, 14, 15):
+        assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+
+    offer_json = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+    assert offer_json is not None
+
+    # Expire the offer -> Legend becomes suspended/system-owned.
+    db.execute(
+        update(BoardUpgradeOffer)
+        .where(BoardUpgradeOffer.id == uuid.UUID(offer_json["id"]))
+        .values(expires_at=datetime.now(UTC) - timedelta(minutes=1))
+    )
+    db.commit()
+    assert enforce_expired_upgrades(db) == 1
+    db.commit()
+    with Session(api.engine) as s:
+        legend = s.get(User, legend_id)
+        assert legend is not None
+        assert legend.system_owned_at is not None
+
+    # Moderator can now confirm the remaining 4 Sparks on the Left side so nobody is stranded.
+    sign_in(api, {"email": emails[15], "password": PASSWORD})
+    for s in (8, 9, 10, 11):
+        res = api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm")
+        assert res.status_code == 200, res.text
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "archived"
+        assert cg.left_split_at is not None
+        assert cg.right_split_at is not None
