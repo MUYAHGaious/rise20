@@ -39,7 +39,7 @@ from app.domain.initials import initials
 from app.errors import ApiError
 from app.modules.auth.router import confirm_account
 from app.modules.board.gifting import maybe_auto_split
-from app.modules.board.service import apply_assignment, create_group, seat_of
+from app.modules.board.service import apply_assignment, create_group, seat_of, seats_of
 from app.modules.common import decode_cursor, encode_cursor, group_ref, member_ref, users_by_id
 from app.modules.community.router import invitation_status
 from app.modules.notifications.service import notify
@@ -673,8 +673,10 @@ def create_proposal(body: a.ProposalCreate, current: Admin, db: Db) -> a.Proposa
                 "Only active members can be seated.",
                 fields={"member_id": "Choose an active member."},
             )
-        if seat_of(db, member.id) is not None:
-            raise ApiError(409, "That member already has a seat. Propose vacating it first.")
+        if seat_of(db, member.id, g.id) is not None:
+            raise ApiError(
+                409, "That member already has a seat on this board. Propose vacating it first."
+            )
     elif position.user_id is None:
         raise ApiError(409, "That seat is already open.")
     clash = db.execute(
@@ -1515,8 +1517,7 @@ def decide_closure(
         return _closure_row(db, c)
 
     user = _user_or_404(db, c.user_id)
-    position = seat_of(db, user.id)
-    if position is not None:
+    for position in seats_of(db, user.id, active_only=False):
         apply_assignment(
             db,
             group_id=position.group_id,

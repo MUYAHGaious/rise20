@@ -386,6 +386,16 @@ ROUTES: tuple[RouteSpec, ...] = (
     # ------------------------------------------------------------ boards (PRD §7)
     _r(
         "get",
+        "/groups/mine",
+        "listMyBoards",
+        "groups",
+        "All active boards I sit on, ordered by level",
+        "member",
+        b.MyBoardList,
+        errors=(401,),
+    ),
+    _r(
+        "get",
         "/groups/current",
         "getCurrentBoard",
         "groups",
@@ -465,6 +475,16 @@ ROUTES: tuple[RouteSpec, ...] = (
     ),
     _r(
         "post",
+        "/groups/{group_id}/seats/{seat_index}/confirm",
+        "confirmGroupSeat",
+        "groups",
+        "The Legend confirms a pending member on a specific board",
+        "member",
+        b.BoardView,
+        errors=(401, 403, 404, 409),
+    ),
+    _r(
+        "post",
         "/groups/current/seats/{seat_index}/confirm",
         "confirmSeat",
         "groups",
@@ -488,7 +508,7 @@ ROUTES: tuple[RouteSpec, ...] = (
         "/board-upgrades/{offer_id}/decision",
         "decideBoardUpgrade",
         "groups",
-        "Accept or decline joining the next upgraded board",
+        "Accept and join the next upgraded board (compulsory)",
         "member",
         b.BoardUpgradeOfferOut,
         request=b.BoardUpgradeDecision,

@@ -554,6 +554,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All active boards I sit on, ordered by level
+         * @description **Access:** Signed-in members.
+         */
+        get: operations["listMyBoards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/current": {
         parameters: {
             query?: never;
@@ -698,6 +718,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups/{group_id}/seats/{seat_index}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Legend confirms a pending member on a specific board
+         * @description **Access:** Signed-in members.
+         */
+        post: operations["confirmGroupSeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/groups/current/seats/{seat_index}/confirm": {
         parameters: {
             query?: never;
@@ -748,7 +788,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Accept or decline joining the next upgraded board
+         * Accept and join the next upgraded board (compulsory)
          * @description **Access:** Signed-in members.
          */
         post: operations["decideBoardUpgrade"];
@@ -2501,9 +2541,10 @@ export interface components {
         BoardUpgradeDecision: {
             /**
              * Decision
-             * @enum {string}
+             * @default accept
+             * @constant
              */
-            decision: "accept" | "decline";
+            decision?: "accept";
         };
         /** BoardUpgradeOfferOut */
         BoardUpgradeOfferOut: {
@@ -3380,6 +3421,23 @@ export interface components {
             created_at: string;
             /** Expires At */
             expires_at: string | null;
+        };
+        /** MyBoardList */
+        MyBoardList: {
+            /** Items */
+            items: components["schemas"]["MyBoardSummary"][];
+        };
+        /** MyBoardSummary */
+        MyBoardSummary: {
+            group: components["schemas"]["GroupRef"];
+            /** Seat Index */
+            seat_index: number;
+            role: components["schemas"]["Role"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "pending" | "confirmed" | "declined";
         };
         /** NotificationOut */
         NotificationOut: {
@@ -5139,6 +5197,35 @@ export interface operations {
             };
         };
     };
+    listMyBoards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyBoardList"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getCurrentBoard: {
         parameters: {
             query?: never;
@@ -5410,6 +5497,65 @@ export interface operations {
             header?: never;
             path: {
                 group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Signed in, but not allowed to do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirmGroupSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+                seat_index: string;
             };
             cookie?: never;
         };

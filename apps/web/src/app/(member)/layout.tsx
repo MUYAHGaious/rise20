@@ -2,6 +2,7 @@ import { AppShell } from "@/components/nav/AppShell";
 import { LiveUpdates } from "@/components/live/LiveUpdates";
 import { BoardSplitCelebration } from "@/components/board/BoardSplitCelebration";
 import { BoardUpgradeOfferModal } from "@/components/board/BoardUpgradeOfferModal";
+import { IncomingGiftPopup } from "@/components/board/IncomingGiftPopup";
 import { isStaff, requireMember } from "@/lib/api/server";
 
 export default async function MemberLayout({ children }: LayoutProps<"/">) {
@@ -12,6 +13,7 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
     api.GET("/api/v1/notifications", { params: { query: { limit: 20 } } }),
   ]);
   const splitNote = notes?.items.find((n) => !n.read && n.event_type === "board.split") ?? null;
+  const giftNote = notes?.items.find((n) => !n.read && n.event_type === "gift.pending") ?? null;
   const offer = pendingUpgrade?.offer ?? null;
   return (
     <AppShell
@@ -34,6 +36,13 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
           oldRole={splitNote.params.old_role ?? "member"}
           newRole={splitNote.params.new_role ?? "member"}
           branch={splitNote.params.branch ?? "left"}
+        />
+      ) : giftNote ? (
+        <IncomingGiftPopup
+          notificationId={giftNote.id}
+          giver={giftNote.params.giver ?? "A new Spark"}
+          boardName={giftNote.params.board ?? "your board"}
+          groupId={giftNote.params.group_id ?? null}
         />
       ) : null}
       {children}

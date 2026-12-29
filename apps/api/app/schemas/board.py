@@ -71,6 +71,17 @@ class SeatView(ResponseModel):
     )
 
 
+class MyBoardSummary(ResponseModel):
+    group: GroupRef
+    seat_index: int = Field(ge=1, le=15)
+    role: Role
+    status: SeatStatus
+
+
+class MyBoardList(ResponseModel):
+    items: list[MyBoardSummary]
+
+
 class BoardView(ResponseModel):
     group: GroupRef
     seats: list[SeatView] = Field(min_length=15, max_length=15)
@@ -229,7 +240,7 @@ class PendingBoardUpgrade(ResponseModel):
 
 
 class BoardUpgradeDecision(RequestModel):
-    decision: Literal["accept", "decline"]
+    decision: Literal["accept"] = "accept"
 
 
 # ---------------------------------------------------------------- gifts

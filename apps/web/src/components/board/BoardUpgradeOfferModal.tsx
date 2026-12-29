@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
-import { buttonPrimary, buttonSecondary } from "@/components/ui/layout";
+import { buttonPrimary } from "@/components/ui/layout";
 import { api, errorMessage } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { celebrate } from "@/lib/celebrate";
@@ -12,14 +12,16 @@ import { celebrate } from "@/lib/celebrate";
 type BoardUpgradeOffer = components["schemas"]["BoardUpgradeOfferOut"];
 
 /**
- * Shown on a completed Legend's account once both sides of their board have
- * split, asking whether they accept joining the next upgraded board.
+ * Compulsory popup shown on a Legend's account as soon as 4+ Sparks have
+ * gifted them, unlocking the next level board. There is no decline option:
+ * joining automatically records their gift to the new board's Legend while
+ * keeping them active on their previous board until all 8 Sparks complete.
  */
 export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
@@ -29,24 +31,23 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
     if (!dialog.open) dialog.showModal();
   }, [done]);
 
-  async function decide(decision: "accept" | "decline") {
-    setBusy(decision);
+  async function join() {
+    setBusy(true);
     setError(null);
-    const { error: err } = await api.POST("/api/v1/board-upgrades/{offer_id}/decision", {
+    const { data, error: err } = await api.POST("/api/v1/board-upgrades/{offer_id}/decision", {
       params: { path: { offer_id: offer.id } },
-      body: { decision },
+      body: { decision: "accept" },
     });
-    setBusy(null);
+    setBusy(false);
     if (err) {
       setError(errorMessage(err));
       return;
     }
     setDone(true);
     ref.current?.close();
-    if (decision === "accept") {
-      void celebrate();
-      router.push("/board");
-    }
+    void celebrate();
+    const targetId = data?.target_board.id ?? offer.target_board.id;
+    router.push(`/board?group=${targetId}`);
     router.refresh();
   }
 
@@ -69,14 +70,17 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
           <Emblem name={LEVEL_EMBLEM[offer.target_board.level.code] ?? "star"} size={64} />
         </div>
         <h2 id={titleId} className="font-display text-2xl font-bold tracking-tight">
-          Join the next upgraded board?
+          {offer.target_board.level.display_name} board unlocked!
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          You completed <span className="font-medium text-fg">{offer.from_board_name}</span> as
-          Legend! Would you like to accept and join{" "}
-          <span className="font-medium text-fg">{offer.target_board.name}</span> at the{" "}
+          4+ Sparks have gifted you on{" "}
+          <span className="font-medium text-fg">{offer.from_board_name}</span>, unlocking{" "}
+          <span className="font-medium text-fg">{offer.target_board.name}</span> (
           <span className="font-medium text-fg">{offer.target_board.level.display_name}</span>{" "}
-          level?
+          level). You stay Legend on{" "}
+          <span className="font-medium text-fg">{offer.from_board_name}</span> until your remaining
+          4 Sparks finish — joining automatically gifts the{" "}
+          {offer.target_board.level.display_name} Legend and places you as a Spark.
         </p>
 
         {error ? (
@@ -88,27 +92,17 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
           </p>
         ) : null}
 
-        <div className="mt-6 grid gap-2.5">
-          <button
-            type="button"
-            autoFocus
-            disabled={busy !== null}
-            onClick={() => void decide("accept")}
-            className={`${buttonPrimary} w-full`}
-          >
-            {busy === "accept"
-              ? "Joining…"
-              : `Accept & join ${offer.target_board.level.display_name}`}
-          </button>
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => void decide("decline")}
-            className={`${buttonSecondary} w-full`}
-          >
-            {busy === "decline" ? "Declining…" : "Decline"}
-          </button>
-        </div>
+        <button
+          type="button"
+          autoFocus
+          disabled={busy}
+          onClick={() => void join()}
+          className={`${buttonPrimary} mt-6 w-full`}
+        >
+          {busy
+            ? "Joining & gifting…"
+            : `Join & gift Legend (${offer.target_board.level.display_name})`}
+        </button>
       </motion.div>
     </dialog>
   );

@@ -132,12 +132,17 @@ def maybe_advance_upline(db: Session, member_id: uuid.UUID, *, actor: uuid.UUID)
     upline_id = member.upline_user_id
     if confirmed_downline_count(db, upline_id) < 2:
         return False
-    upline_position = db.execute(
-        select(GroupPosition).where(GroupPosition.user_id == upline_id)
-    ).scalar_one_or_none()
-    if upline_position is None or upline_position.status != "pending":
+    upline_positions = list(
+        db.execute(
+            select(GroupPosition).where(
+                GroupPosition.user_id == upline_id, GroupPosition.status == "pending"
+            )
+        ).scalars()
+    )
+    if not upline_positions:
         return False
-    upline_position.status = "confirmed"
+    for upline_position in upline_positions:
+        upline_position.status = "confirmed"
     db.add(
         StatusEvent(
             subject_user_id=upline_id,
@@ -150,7 +155,9 @@ def maybe_advance_upline(db: Session, member_id: uuid.UUID, *, actor: uuid.UUID)
     )
     notify(db, upline_id, "review.confirmed", review="two-person progression", by="RISE 20")
     db.flush()
-    maybe_auto_split(db, upline_position.group_id, actor=actor)
+    for upline_position in upline_positions:
+        maybe_auto_split(db, upline_position.group_id, actor=actor)
+        maybe_offer_legend_upgrade(db, upline_position.group_id)
     return True
 
 
@@ -224,7 +231,14 @@ def create_gift(
         reason="Spark records a gift to the Legend",
         metadata={"group": str(group_id), "amount": amount},
     )
-    notify(db, legend.user_id, "gift.pending", board=group.name)
+    notify(
+        db,
+        legend.user_id,
+        "gift.pending",
+        board=group.name,
+        giver=giver.display_name,
+        group_id=str(group_id),
+    )
     return gift
 
 
@@ -282,6 +296,7 @@ def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
         db.flush()
         maybe_advance_upline(db, gift.giver_user_id, actor=actor)
         maybe_auto_split(db, gift.group_id, actor=actor)
+    maybe_offer_legend_upgrade(db, gift.group_id)
     return gift
 
 
@@ -360,7 +375,7 @@ def split_board(
 
     level = db.get(CommunityLevel, group.level_id)
     assert level is not None
-    levels = list(db.execute(select(CommunityLevel).order_by(CommunityLevel.code)).scalars())
+    levels = list(db.execute(select(CommunityLevel).order_by(CommunityLevel.sort_order)).scalars())
     idx = next(i for i, lv in enumerate(levels) if lv.id == level.id)
     if idx == len(levels) - 1:
         raise ApiError(409, "Cannot split beyond the highest level.")
@@ -445,7 +460,7 @@ def split_board(
         and group.right_split_at is not None
         and not remaining_branch_occupied
     )
-    legend_user_id = by_seat[1].user_id if archive_board else None
+    board_legend_id = by_seat[1].user_id
 
     # Vacate all seats being moved so the uniqueness constraint (one seat per
     # member) is satisfied before we assign new seats. The flush makes those
@@ -480,29 +495,17 @@ def split_board(
                 branch=side,
             )
 
-    # Once both sides have split, invite the old Legend to accept or decline
-    # joining the next upgraded board via a popup on their account.
-    if legend_user_id is not None:
-        db.add(
-            BoardUpgradeOffer(
-                user_id=legend_user_id,
-                from_group_id=group.id,
-                target_group_id=created[0].id,
-                target_level_id=next_level.id,
-                status="pending",
-            )
-        )
-        notify(
-            db,
-            legend_user_id,
-            "board.upgrade_offer",
-            from_board=group.name,
-            target_board=created[0].name,
-            target_level=next_level.display_name,
-        )
-
+    # Once 4+ Sparks have gifted/confirmed (including on the first single-side
+    # split), unlock the next level for the Legend via a compulsory popup.
     if archive_board:
         group.status = "archived"
+    db.flush()
+    maybe_offer_legend_upgrade(
+        db,
+        group.id,
+        legend_user_id=board_legend_id,
+        target_group_id=created[0].id,
+    )
 
     metadata: dict[str, object] = {
         "old_group": str(group.id),
@@ -638,12 +641,195 @@ def sweep_ready_boards(db: Session) -> int:
         db.execute(select(CommunityGroup.id).where(CommunityGroup.status == "active")).scalars()
     )
     splits = 0
+    offers = 0
     for gid in group_ids:
         if maybe_auto_split(db, gid, actor=None):
             splits += 1
-    if splits:
+        if maybe_offer_legend_upgrade(db, gid) is not None:
+            offers += 1
+    if splits or offers:
         db.commit()
     return splits
+
+
+def _bump_user_level(
+    db: Session,
+    user_id: uuid.UUID,
+    new_level: CommunityLevel,
+    *,
+    actor: uuid.UUID | None,
+    reason: str,
+) -> None:
+    """Advance a member's profile level forward (never backwards)."""
+    user = db.get(User, user_id)
+    if user is None:
+        return
+    current = db.get(CommunityLevel, user.current_level_id) if user.current_level_id else None
+    if current is not None and current.sort_order >= new_level.sort_order:
+        return
+    user.current_level_id = new_level.id
+    db.add(
+        StatusEvent(
+            subject_user_id=user_id,
+            event_type="level.updated",
+            old_status=current.code if current is not None else None,
+            new_status=new_level.code,
+            actor_user_id=actor,
+            reason=reason,
+        )
+    )
+
+
+def _confirmed_spark_count(db: Session, group: CommunityGroup, legend_user_id: uuid.UUID) -> int:
+    """How many Sparks have confirmed or gifted this Legend on this board (0-8)."""
+    positions = list(
+        db.execute(
+            select(GroupPosition).where(
+                GroupPosition.group_id == group.id, GroupPosition.seat_index.in_(SPARK_SEATS)
+            )
+        ).scalars()
+    )
+    by_seat = {p.seat_index: p for p in positions}
+    spark_count = 0
+    for idx in SPARK_SEATS:
+        pos = by_seat.get(idx)
+        live_confirmed = pos is not None and pos.status == "confirmed"
+        split_confirmed = (idx in LEFT_SPARK_SEATS and group.left_split_at is not None) or (
+            idx in RIGHT_SPARK_SEATS and group.right_split_at is not None
+        )
+        if live_confirmed or split_confirmed:
+            spark_count += 1
+    gift_count = db.execute(
+        select(func.count())
+        .select_from(Gift)
+        .where(
+            Gift.group_id == group.id,
+            Gift.recipient_user_id == legend_user_id,
+            Gift.status == "confirmed",
+        )
+    ).scalar_one()
+    return max(spark_count, gift_count)
+
+
+def maybe_offer_legend_upgrade(
+    db: Session,
+    group_id: uuid.UUID,
+    *,
+    legend_user_id: uuid.UUID | None = None,
+    target_group_id: uuid.UUID | None = None,
+) -> BoardUpgradeOffer | None:
+    """Unlock the next level for a Legend once at least 4 Sparks are confirmed.
+
+    The Legend stays active on their current board until all 8 Sparks complete
+    and both sides split; joining the next level happens via a compulsory popup
+    on their account.
+    """
+    group = db.get(CommunityGroup, group_id)
+    if group is None:
+        return None
+    level = db.get(CommunityLevel, group.level_id)
+    if level is None:
+        return None
+    levels = list(db.execute(select(CommunityLevel).order_by(CommunityLevel.sort_order)).scalars())
+    idx = next(i for i, lv in enumerate(levels) if lv.id == level.id)
+    if idx == len(levels) - 1:
+        return None
+    next_level = levels[idx + 1]
+
+    legend_id = legend_user_id
+    if legend_id is None:
+        legend_pos = _legend_of(db, group_id)
+        legend_id = legend_pos.user_id if legend_pos is not None else None
+    if legend_id is None:
+        return None
+
+    existing = db.execute(
+        select(BoardUpgradeOffer.id).where(
+            BoardUpgradeOffer.user_id == legend_id,
+            BoardUpgradeOffer.from_group_id == group.id,
+        )
+    ).first()
+    if existing is not None:
+        return None
+
+    already_at_next = db.execute(
+        select(GroupPosition.id)
+        .join(CommunityGroup, CommunityGroup.id == GroupPosition.group_id)
+        .where(
+            GroupPosition.user_id == legend_id,
+            CommunityGroup.level_id == next_level.id,
+            CommunityGroup.status == "active",
+        )
+        .limit(1)
+    ).first()
+    if already_at_next is not None:
+        return None
+
+    if _confirmed_spark_count(db, group, legend_id) < 4:
+        return None
+
+    target: CommunityGroup | None = None
+    if target_group_id is not None:
+        cand = db.get(CommunityGroup, target_group_id)
+        if (
+            cand is not None
+            and cand.status == "active"
+            and cand.level_id == next_level.id
+            and open_join_seat(db, cand.id, branch="left", exclude_branches=_closed_branches(cand))
+            is not None
+        ):
+            target = cand
+
+    if target is None:
+        candidates = list(
+            db.execute(
+                select(CommunityGroup)
+                .where(
+                    CommunityGroup.level_id == next_level.id,
+                    CommunityGroup.status == "active",
+                )
+                .order_by(CommunityGroup.created_at)
+            ).scalars()
+        )
+        with_legend: list[CommunityGroup] = []
+        without_legend: list[CommunityGroup] = []
+        for cand in candidates:
+            if (
+                open_join_seat(db, cand.id, branch="left", exclude_branches=_closed_branches(cand))
+                is None
+            ):
+                continue
+            leg = _legend_of(db, cand.id)
+            if leg is not None and leg.user_id is not None and leg.user_id != legend_id:
+                with_legend.append(cand)
+            else:
+                without_legend.append(cand)
+        if with_legend:
+            target = with_legend[0]
+        elif without_legend:
+            target = without_legend[0]
+
+    if target is None:
+        return None
+
+    offer = BoardUpgradeOffer(
+        user_id=legend_id,
+        from_group_id=group.id,
+        target_group_id=target.id,
+        target_level_id=next_level.id,
+        status="pending",
+    )
+    db.add(offer)
+    db.flush()
+    notify(
+        db,
+        legend_id,
+        "board.upgrade_offer",
+        from_board=group.name,
+        target_board=target.name,
+        target_level=next_level.display_name,
+    )
+    return offer
 
 
 def pending_upgrade_offer(db: Session, user_id: uuid.UUID) -> BoardUpgradeOffer | None:
@@ -668,10 +854,15 @@ def decide_upgrade_offer(
     db: Session,
     offer_id: uuid.UUID,
     *,
-    decision: Literal["accept", "decline"],
+    decision: Literal["accept"] = "accept",
     actor: uuid.UUID,
 ) -> BoardUpgradeOffer:
-    """Let a completed Legend accept or decline joining the next upgraded board."""
+    """Seat a Legend onto the unlocked next-level board and auto-record their gift.
+
+    Joining the next board is compulsory (no decline). The Legend keeps their
+    seat on the previous board until its remaining Sparks finish and it archives.
+    """
+    del decision  # compulsory accept only
     offer = db.execute(
         select(BoardUpgradeOffer).where(BoardUpgradeOffer.id == offer_id).with_for_update()
     ).scalar_one_or_none()
@@ -679,35 +870,35 @@ def decide_upgrade_offer(
         raise ApiError(404, "That board upgrade invitation wasn't found.")
     if offer.status != "pending":
         raise ApiError(409, "That invitation has already been answered.")
-    if decision == "decline":
-        offer.status = "declined"
-        offer.decided_at = now()
-        audit.record(
-            db,
-            actor=actor,
-            action="board_upgrade.decline",
-            target_type="community_group",
-            target_id=offer.target_group_id,
-            reason="Legend declined upgrade to next board",
-            metadata={"offer": str(offer.id)},
-        )
-        return offer
 
-    already = db.execute(
-        select(GroupPosition.id).where(GroupPosition.user_id == actor)
+    already_at_level = db.execute(
+        select(GroupPosition.id)
+        .join(CommunityGroup, CommunityGroup.id == GroupPosition.group_id)
+        .where(
+            GroupPosition.user_id == actor,
+            CommunityGroup.level_id == offer.target_level_id,
+            CommunityGroup.status == "active",
+        )
+        .limit(1)
     ).scalar_one_or_none()
-    if already is not None:
-        raise ApiError(409, "You already have a seat on a board.")
+    if already_at_level is not None:
+        raise ApiError(409, "You already have a seat at this level.")
 
     seated_group: CommunityGroup | None = None
     seat_index: int | None = None
     target = db.get(CommunityGroup, offer.target_group_id)
     if target is not None and target.status == "active":
-        seat_index = open_join_seat(
-            db, target.id, branch="left", exclude_branches=_closed_branches(target)
-        )
-        if seat_index is not None:
-            seated_group = target
+        already_here = db.execute(
+            select(GroupPosition.id).where(
+                GroupPosition.group_id == target.id, GroupPosition.user_id == actor
+            )
+        ).first()
+        if already_here is None:
+            seat_index = open_join_seat(
+                db, target.id, branch="left", exclude_branches=_closed_branches(target)
+            )
+            if seat_index is not None:
+                seated_group = target
 
     if seated_group is None or seat_index is None:
         others = list(
@@ -722,6 +913,13 @@ def decide_upgrade_offer(
             ).scalars()
         )
         for candidate in others:
+            already_here = db.execute(
+                select(GroupPosition.id).where(
+                    GroupPosition.group_id == candidate.id, GroupPosition.user_id == actor
+                )
+            ).first()
+            if already_here is not None:
+                continue
             candidate_seat = open_join_seat(
                 db, candidate.id, branch="left", exclude_branches=_closed_branches(candidate)
             )
@@ -744,11 +942,15 @@ def decide_upgrade_offer(
         )
     ).scalar_one()
     position.user_id = actor
-    position.status = "confirmed"
+    position.status = "pending"
     position.assigned_at = now()
-    user = db.get(User, actor)
-    if user is not None:
-        user.current_level_id = offer.target_level_id
+    _bump_user_level(
+        db,
+        actor,
+        new_level,
+        actor=actor,
+        reason=f"Joined {seated_group.name} ({new_level.display_name})",
+    )
     db.add(
         StatusEvent(
             subject_user_id=actor,
@@ -756,9 +958,21 @@ def decide_upgrade_offer(
             old_status=old_level.code if old_level is not None else None,
             new_status=new_level.code,
             actor_user_id=actor,
-            reason=f"Accepted upgrade to {seated_group.name}",
+            reason=f"Joined upgraded board {seated_group.name}",
         )
     )
+    db.flush()
+
+    # Joining is gifting: automatically record the gift to the new board's Legend.
+    target_legend = _legend_of(db, seated_group.id)
+    if (
+        seat(seat_index).role == "spark"
+        and target_legend is not None
+        and target_legend.user_id is not None
+        and target_legend.user_id != actor
+    ):
+        create_gift(db, group_id=seated_group.id, giver_user_id=actor, actor=actor)
+
     offer.target_group_id = seated_group.id
     offer.status = "accepted"
     offer.decided_at = now()
@@ -768,7 +982,7 @@ def decide_upgrade_offer(
         action="board_upgrade.accept",
         target_type="community_group",
         target_id=seated_group.id,
-        reason="Legend accepted upgrade to next board",
+        reason="Legend joined upgraded board and sent gift",
         metadata={"offer": str(offer.id), "seat": seat_index},
     )
     db.flush()
@@ -785,7 +999,7 @@ def _assign(
     old_level: CommunityLevel,
     new_level: CommunityLevel,
 ) -> None:
-    """Seat a member on an existing GroupPosition and record a StatusEvent."""
+    """Seat a member on an existing GroupPosition, update level, and record StatusEvent."""
     position = db.execute(
         select(GroupPosition).where(
             GroupPosition.group_id == group_id,
@@ -794,6 +1008,13 @@ def _assign(
     ).scalar_one()
     position.user_id = user_id
     position.status = "confirmed"
+    _bump_user_level(
+        db,
+        user_id,
+        new_level,
+        actor=actor,
+        reason=f"Board split: {old_level.display_name} -> {new_level.display_name}",
+    )
 
     db.add(
         StatusEvent(

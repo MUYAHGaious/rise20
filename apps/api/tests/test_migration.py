@@ -113,13 +113,22 @@ def test_a_member_cannot_hold_two_seats(app_engine: Engine) -> None:
             ),
             {"g": first, "u": user_id},
         )
-    with pytest.raises(IntegrityError), app_engine.begin() as conn:
+        # Holding a seat on a different board is allowed (multi-board progression).
         conn.execute(
             text(
                 "INSERT INTO group_position (group_id, seat_index, user_id, status) "
                 "VALUES (:g, 9, :u, 'pending')"
             ),
             {"g": second, "u": user_id},
+        )
+    # Two seats on the SAME board remain rejected.
+    with pytest.raises(IntegrityError), app_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO group_position (group_id, seat_index, user_id, status) "
+                "VALUES (:g, 9, :u, 'pending')"
+            ),
+            {"g": first, "u": user_id},
         )
 
 

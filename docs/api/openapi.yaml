@@ -842,6 +842,28 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/groups/mine:
+    get:
+      operationId: listMyBoards
+      tags:
+      - groups
+      summary: All active boards I sit on, ordered by level
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyBoardList'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
   /api/v1/groups/current:
     get:
       operationId: getCurrentBoard
@@ -1102,6 +1124,54 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/groups/{group_id}/seats/{seat_index}/confirm:
+    post:
+      operationId: confirmGroupSeat
+      tags:
+      - groups
+      summary: The Legend confirms a pending member on a specific board
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: seat_index
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id008
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
   /api/v1/groups/current/seats/{seat_index}/confirm:
     post:
       operationId: confirmSeat
@@ -1171,7 +1241,7 @@ paths:
       operationId: decideBoardUpgrade
       tags:
       - groups
-      summary: Accept or decline joining the next upgraded board
+      summary: Accept and join the next upgraded board (compulsory)
       description: '**Access:** Signed-in members.'
       x-rise20-access: member
       security:
@@ -5242,13 +5312,10 @@ components:
       additionalProperties: false
       properties:
         decision:
-          enum:
-          - accept
-          - decline
+          const: accept
+          default: accept
           title: Decision
           type: string
-      required:
-      - decision
       title: BoardUpgradeDecision
       type: object
     BoardUpgradeOfferOut:
@@ -6828,6 +6895,43 @@ components:
       - created_at
       - expires_at
       title: ModerationActionOut
+      type: object
+    MyBoardList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MyBoardSummary'
+          title: Items
+          type: array
+      required:
+      - items
+      title: MyBoardList
+      type: object
+    MyBoardSummary:
+      properties:
+        group:
+          $ref: '#/components/schemas/GroupRef'
+        seat_index:
+          maximum: 15
+          minimum: 1
+          title: Seat Index
+          type: integer
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          enum:
+          - open
+          - pending
+          - confirmed
+          - declined
+          title: Status
+          type: string
+      required:
+      - group
+      - seat_index
+      - role
+      - status
+      title: MyBoardSummary
       type: object
     NotificationOut:
       properties:

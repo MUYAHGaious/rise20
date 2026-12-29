@@ -255,7 +255,8 @@ class GroupPosition(Base):
         one_of("status", vocab.SEAT_STATUSES),
         CheckConstraint("(user_id IS NULL) = (status = 'open')", name="occupant_matches_status"),
         Index(
-            "uq_group_position_one_seat_per_member",
+            "uq_group_position_one_seat_per_board",
+            "group_id",
             "user_id",
             unique=True,
             postgresql_where=text("user_id IS NOT NULL"),

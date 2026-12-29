@@ -80,8 +80,8 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "Someone joined RISE 20 with one of your links.",
     ),
     "gift.pending": (
-        "A gift is waiting",
-        "A Spark on {board} sent you a gift. Confirm it when the money arrives.",
+        "Incoming gift on {board}",
+        "{giver} sent you a gift on {board}. Confirm receipt when it arrives.",
     ),
     "gift.confirmed": (
         "Your gift was confirmed",
@@ -96,8 +96,8 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "You moved from {old_role} on {old_board} to {new_role} on {new_board} ({new_level}).",
     ),
     "board.upgrade_offer": (
-        "You're invited to the next upgraded board",
-        "You completed {from_board} as Legend. Accept or decline joining {target_board} ({target_level}) on your account.",
+        "{target_level} board unlocked!",
+        "4 Sparks have gifted you on {from_board}. Join {target_board} ({target_level}) as a Spark while staying Legend on {from_board}.",
     ),
 }
 

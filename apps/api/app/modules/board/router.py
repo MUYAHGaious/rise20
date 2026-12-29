@@ -36,6 +36,7 @@ from app.modules.board.gifting import (
     gift_payment_hours,
     maybe_advance_upline,
     maybe_auto_split,
+    maybe_offer_legend_upgrade,
     pending_upgrade_offer,
     resolve_gift,
     split_board,
@@ -48,6 +49,7 @@ from app.modules.board.service import (
     public_board,
     require_view,
     seat_of,
+    seats_of,
 )
 from app.modules.common import (
     decode_cursor,
@@ -78,6 +80,8 @@ from app.schemas.board import (
     JourneyLevel,
     LevelChange,
     MemberCard,
+    MyBoardList,
+    MyBoardSummary,
     PendingBoardUpgrade,
     PositionList,
     PublicBoardView,
@@ -95,6 +99,26 @@ from app.security.sessions import STAFF, Db, Member, now
 router = APIRouter(tags=["groups"])
 
 # ---------------------------------------------------------------- boards
+
+
+@router.get("/groups/mine", response_model=MyBoardList, operation_id="listMyBoards")
+def list_my_boards(current: Member, db: Db) -> MyBoardList:
+    # Return active boards in ascending level order (GENESIS -> IGNITE -> ...).
+    positions = list(reversed(seats_of(db, current.user.id, active_only=True)))
+    items: list[MyBoardSummary] = []
+    for p in positions:
+        group = db.get(CommunityGroup, p.group_id)
+        if group is None:
+            continue
+        items.append(
+            MyBoardSummary(
+                group=group_ref(db, group),
+                seat_index=p.seat_index,
+                role=seat(p.seat_index).role,
+                status=p.status,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+            )
+        )
+    return MyBoardList(items=items)
 
 
 @router.get("/groups/current", response_model=BoardView, operation_id="getCurrentBoard")
@@ -223,26 +247,27 @@ def get_journey(current: Member, db: Db) -> Journey:
 
 
 def unread_chat(db: Db, user_id: uuid.UUID) -> int:
-    mine = seat_of(db, user_id)
-    if mine is None:
+    group_ids = [p.group_id for p in seats_of(db, user_id)]
+    if not group_ids:
         return 0
-    channel = db.execute(
-        select(ChatChannel).where(ChatChannel.group_id == mine.group_id)
-    ).scalar_one_or_none()
-    if channel is None:
-        return 0
-    state = db.get(ChatReadState, (channel.id, user_id))
-    last_read = state.last_read_seq if state else 0
-    return db.execute(
-        select(func.count())
-        .select_from(ChatMessage)
-        .where(
-            ChatMessage.channel_id == channel.id,
-            ChatMessage.seq > last_read,
-            ChatMessage.sender_user_id != user_id,
-            ChatMessage.moderation_status == "visible",
-        )
-    ).scalar_one()
+    channels = list(
+        db.execute(select(ChatChannel).where(ChatChannel.group_id.in_(group_ids))).scalars()
+    )
+    total = 0
+    for channel in channels:
+        state = db.get(ChatReadState, (channel.id, user_id))
+        last_read = state.last_read_seq if state else 0
+        total += db.execute(
+            select(func.count())
+            .select_from(ChatMessage)
+            .where(
+                ChatMessage.channel_id == channel.id,
+                ChatMessage.seq > last_read,
+                ChatMessage.sender_user_id != user_id,
+                ChatMessage.moderation_status == "visible",
+            )
+        ).scalar_one()
+    return total
 
 
 @router.get(
@@ -491,6 +516,7 @@ def decide_review(
             db.flush()
             maybe_advance_upline(db, review.subject_user_id, actor=current.user.id)
             maybe_auto_split(db, review.group_id, actor=current.user.id)
+            maybe_offer_legend_upgrade(db, review.group_id)
     db.add(
         StatusEvent(
             subject_user_id=review.subject_user_id,
@@ -540,22 +566,12 @@ def split_board_route(group_id: uuid.UUID, current: Member, db: Db) -> BoardView
     return board_view(db, created[0], current.user)
 
 
-@router.post(
-    "/groups/current/seats/{seat_index}/confirm",
-    response_model=BoardView,
-    operation_id="confirmSeat",
-    tags=["groups"],
-)
-def confirm_seat_route(seat_index: int, current: Member, db: Db) -> BoardView:
-    """The Legend confirms a pending member of their board from the seat itself.
-
-    A newcomer reaches the Legend on WhatsApp; the Legend taps the seat and
-    confirms. Only the member in seat 1 of the board may do this here; staff
-    keep their own review queue.
-    """
-    mine = seat_of(db, current.user.id)
+def _confirm_seat_on_group(
+    db: Db, current: Member, group_id: uuid.UUID, seat_index: int
+) -> BoardView:
+    mine = seat_of(db, current.user.id, group_id)
     if mine is None:
-        raise ApiError(404, "You're not on a board yet.", code="no_board")
+        raise ApiError(404, "You're not on that board.", code="no_board")
     if mine.seat_index != 1:
         raise ApiError(403, "Only the Legend can confirm a seat.")
     group = group_or_404(db, mine.group_id)
@@ -593,10 +609,40 @@ def confirm_seat_route(seat_index: int, current: Member, db: Db) -> BoardView:
     db.flush()
     maybe_advance_upline(db, position.user_id, actor=current.user.id)
     maybe_auto_split(db, group.id, actor=current.user.id)
+    maybe_offer_legend_upgrade(db, group.id)
     db.commit()
-    updated = seat_of(db, current.user.id)
+    updated = seat_of(db, current.user.id, group.id) or seat_of(db, current.user.id)
     target_group_id = updated.group_id if updated is not None else mine.group_id
     return board_view(db, group_or_404(db, target_group_id), current.user)
+
+
+@router.post(
+    "/groups/{group_id}/seats/{seat_index}/confirm",
+    response_model=BoardView,
+    operation_id="confirmGroupSeat",
+    tags=["groups"],
+)
+def confirm_group_seat_route(
+    group_id: uuid.UUID, seat_index: int, current: Member, db: Db
+) -> BoardView:
+    """The Legend confirms a pending member on the specified board."""
+    return _confirm_seat_on_group(db, current, group_id, seat_index)
+
+
+@router.post(
+    "/groups/current/seats/{seat_index}/confirm",
+    response_model=BoardView,
+    operation_id="confirmSeat",
+    tags=["groups"],
+)
+def confirm_seat_route(seat_index: int, current: Member, db: Db) -> BoardView:
+    """The Legend confirms a pending member of their board from the seat itself."""
+    active = seats_of(db, current.user.id)
+    if not active:
+        raise ApiError(404, "You're not on a board yet.", code="no_board")
+    # If the member sits on multiple boards, pick the board where they are Legend.
+    legend_seat = next((p for p in active if p.seat_index == 1), active[0])
+    return _confirm_seat_on_group(db, current, legend_seat.group_id, seat_index)
 
 
 # ---------------------------------------------------------------- Legend upgrade offers
@@ -678,11 +724,11 @@ def gift_config_route(current: Member, db: Db) -> GiftConfig:
 def list_gifts(current: Member, db: Db, q: Annotated[GiftQuery, Query()]) -> GiftPage:
     stmt = select(Gift)
     if current.user.role not in STAFF:
-        # Members only ever see gifts on their own board.
-        mine = seat_of(db, current.user.id)
-        if mine is None:
+        # Members only ever see gifts on boards they sit on.
+        my_group_ids = [p.group_id for p in seats_of(db, current.user.id)]
+        if not my_group_ids:
             return GiftPage(items=[], next_cursor=None)
-        stmt = stmt.where(Gift.group_id == mine.group_id)
+        stmt = stmt.where(Gift.group_id.in_(my_group_ids))
     if q.group_id:
         stmt = stmt.where(Gift.group_id == q.group_id)
     if q.status:

@@ -37,12 +37,14 @@ export default async function HomePage() {
   const tr = await getTranslations("roles");
   const ts = await getTranslations("status");
   const { api, me } = await requireMember();
-  const [{ data: d }, { data: notes }, { data: sessions }] = await Promise.all([
+  const [{ data: d }, { data: notes }, { data: sessions }, { data: myBoards }] = await Promise.all([
     api.GET("/api/v1/dashboard/summary"),
     api.GET("/api/v1/notifications", { params: { query: { limit: 5 } } }),
     api.GET("/api/v1/auth/sessions"),
+    api.GET("/api/v1/groups/mine"),
   ]);
   if (!d) throw new Error("Dashboard unavailable");
+  const boardList = myBoards?.items ?? [];
   const firstName = d.display_name.split(" ")[0];
 
   return (
@@ -133,7 +135,27 @@ export default async function HomePage() {
       </div>
 
       <div className="grid content-start gap-6">
-        {d.group ? (
+        {boardList.length > 1 ? (
+          <section aria-label="Your active boards" className="grid gap-2 border-t border-line pt-5">
+            <h2 className="font-display text-lg font-semibold tracking-tight">Your boards</h2>
+            {boardList.map((b) => (
+              <Link
+                key={b.group.id}
+                href={`/board?group=${b.group.id}`}
+                className="flex items-center gap-4 rounded-2xl border border-line bg-panel px-4 py-3 hover:ring-1 hover:ring-line-strong"
+              >
+                <BoardIcon size={24} className="shrink-0 text-accent" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{b.group.name}</span>
+                  <span className="block text-sm text-muted">
+                    {b.group.level.display_name} · {tr(b.role)} · {ts(b.status)}
+                  </span>
+                </span>
+                <ChevronRightIcon className="shrink-0 text-muted" />
+              </Link>
+            ))}
+          </section>
+        ) : d.group ? (
           <Link href="/board" className="flex items-center gap-4 border-t border-line pt-5 hover:text-accent">
             <BoardIcon size={26} className="shrink-0 text-accent" />
             <span className="min-w-0 flex-1">

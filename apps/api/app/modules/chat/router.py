@@ -19,7 +19,7 @@ from app.db.models import (
     UserBlock,
 )
 from app.errors import ApiError
-from app.modules.board.service import seat_of
+from app.modules.board.service import seat_of, seats_of
 from app.modules.common import member_ref, users_by_id
 from app.schemas.chat import (
     BlockCreate,
@@ -52,8 +52,7 @@ def channel_for(db: Db, viewer: User, channel_id: uuid.UUID) -> ChatChannel:
         raise ApiError(404, "That chat wasn't found.")
     if viewer.role in STAFF:
         return channel
-    mine = seat_of(db, viewer.id)
-    if mine is None or mine.group_id != channel.group_id:
+    if seat_of(db, viewer.id, channel.group_id) is None:
         raise ApiError(404, "That chat wasn't found.")
     return channel
 
@@ -124,13 +123,13 @@ def channel_out(db: Db, channel: ChatChannel, viewer_id: uuid.UUID) -> ChannelOu
 
 @router.get("/channels", response_model=ChannelList, operation_id="listChannels")
 def list_channels(current: Member, db: Db) -> ChannelList:
-    mine = seat_of(db, current.user.id)
-    if mine is None:
+    group_ids = [p.group_id for p in seats_of(db, current.user.id)]
+    if not group_ids:
         return ChannelList(items=[])
-    channel = db.execute(
-        select(ChatChannel).where(ChatChannel.group_id == mine.group_id)
-    ).scalar_one_or_none()
-    return ChannelList(items=[channel_out(db, channel, current.user.id)] if channel else [])
+    channels = list(
+        db.execute(select(ChatChannel).where(ChatChannel.group_id.in_(group_ids))).scalars()
+    )
+    return ChannelList(items=[channel_out(db, ch, current.user.id) for ch in channels])
 
 
 @router.get(
@@ -175,7 +174,7 @@ def list_messages(
 )
 def send_message(channel_id: uuid.UUID, body: MessageCreate, current: Member, db: Db) -> MessageOut:
     channel = channel_for(db, current.user, channel_id)
-    if current.user.role not in STAFF and seat_of(db, current.user.id) is None:
+    if current.user.role not in STAFF and seat_of(db, current.user.id, channel.group_id) is None:
         raise ApiError(403, "Only members of this board can post here.")
     if chat_restricted(db, current.user.id):
         raise ApiError(

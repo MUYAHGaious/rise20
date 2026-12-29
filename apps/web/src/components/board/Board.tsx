@@ -236,6 +236,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
         reviewTypes={reviewTypes}
         canOpenReviews={canOpenReviews}
         canConfirmSeat={iAmLegend}
+        groupId={board.group.id}
         seatIndex={cardSeat}
         onClose={() => {
           setCard(null);

@@ -24,7 +24,7 @@ from app.db.models import ChatChannel, Notification
 from app.db.session import get_engine
 from app.mail.sender import get_mailer
 from app.modules.board.gifting import sweep_ready_boards
-from app.modules.board.service import seat_of
+from app.modules.board.service import seats_of
 from app.modules.notifications.service import process_email_queue
 from app.security.sessions import Member, resolve
 
@@ -46,13 +46,14 @@ def _snapshot(request: Request) -> tuple[bool, int, int]:
         current = resolve(db, request)
         if current is None or current.user.account_status != "active":
             return False, 0, 0
-        mine = seat_of(db, current.user.id)
+        group_ids = [p.group_id for p in seats_of(db, current.user.id)]
         last_seq = 0
-        if mine is not None:
-            channel = db.execute(
-                select(ChatChannel).where(ChatChannel.group_id == mine.group_id)
-            ).scalar_one_or_none()
-            last_seq = channel.last_seq if channel else 0
+        if group_ids:
+            last_seq = db.execute(
+                select(func.coalesce(func.sum(ChatChannel.last_seq), 0)).where(
+                    ChatChannel.group_id.in_(group_ids)
+                )
+            ).scalar_one()
         unread = db.execute(
             select(func.count())
             .select_from(Notification)

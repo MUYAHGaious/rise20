@@ -44,7 +44,7 @@ const RULES: { from: string; to: string }[] = [
   { from: "Sparks (8–11 or 12–15)", to: "become the NEW Builders — seats 4–7 on the new board" },
   {
     from: "Seat 1 (Legend)",
-    to: "stays on the original board until both sides have split, then receives an Accept / Decline popup to join the next upgraded board",
+    to: "unlocks the next level once 4 Sparks have gifted them (compulsory join & gift while staying active on the previous board); automatically leaves the old board once all 8 Sparks complete",
   },
   { from: "Spark seats 8–15", to: "start open on each new board" },
 ];

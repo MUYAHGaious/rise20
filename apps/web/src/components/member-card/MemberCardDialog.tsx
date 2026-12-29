@@ -14,7 +14,15 @@ import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
 import { CrossIcon, LockIcon, MailIcon, MessageIcon, PhoneIcon } from "@/components/ui/icons";
 
 /** The Legend's Confirm button: one tap seats the pending member for good. */
-function ConfirmSeatButton({ seatIndex, name }: { seatIndex: number; name: string }) {
+function ConfirmSeatButton({
+  groupId,
+  seatIndex,
+  name,
+}: {
+  groupId: string | null;
+  seatIndex: number;
+  name: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,10 +30,13 @@ function ConfirmSeatButton({ seatIndex, name }: { seatIndex: number; name: strin
   async function confirm() {
     setBusy(true);
     setError(null);
-    const { error: err } = await api.POST(
-      "/api/v1/groups/current/seats/{seat_index}/confirm",
-      { params: { path: { seat_index: String(seatIndex) } } },
-    );
+    const { error: err } = groupId
+      ? await api.POST("/api/v1/groups/{group_id}/seats/{seat_index}/confirm", {
+          params: { path: { group_id: groupId, seat_index: String(seatIndex) } },
+        })
+      : await api.POST("/api/v1/groups/current/seats/{seat_index}/confirm", {
+          params: { path: { seat_index: String(seatIndex) } },
+        });
     setBusy(false);
     if (err) {
       setError(errorMessage(err));
@@ -56,6 +67,7 @@ export function MemberCardDialog({
   reviewTypes = [],
   canOpenReviews = false,
   canConfirmSeat = false,
+  groupId = null,
   seatIndex = null,
 }: {
   card: MemberCard | null;
@@ -65,6 +77,8 @@ export function MemberCardDialog({
   canOpenReviews?: boolean;
   /** True when the viewer is the Legend of this board (seat 1). */
   canConfirmSeat?: boolean;
+  /** The board this member card belongs to. */
+  groupId?: string | null;
   /** The seat index the card was opened from. */
   seatIndex?: number | null;
 }) {
@@ -166,7 +180,11 @@ export function MemberCardDialog({
             </p>
           )}
           {canConfirmSeat && seatIndex !== null && card.seat_status === "pending" ? (
-            <ConfirmSeatButton seatIndex={seatIndex} name={card.display_name.split(" ")[0] ?? card.display_name} />
+            <ConfirmSeatButton
+              groupId={groupId}
+              seatIndex={seatIndex}
+              name={card.display_name.split(" ")[0] ?? card.display_name}
+            />
           ) : null}
           <MemberActions
             memberId={card.member_id}

@@ -51,10 +51,37 @@ STATUS_LABEL: Final = {
 # ---------------------------------------------------------------- lookups
 
 
-def seat_of(db: Session, user_id: uuid.UUID) -> GroupPosition | None:
-    return db.execute(
-        select(GroupPosition).where(GroupPosition.user_id == user_id)
-    ).scalar_one_or_none()
+def seats_of(db: Session, user_id: uuid.UUID, *, active_only: bool = True) -> list[GroupPosition]:
+    """All seats held by a member, ordered highest level first."""
+    stmt = (
+        select(GroupPosition)
+        .join(CommunityGroup, CommunityGroup.id == GroupPosition.group_id)
+        .join(CommunityLevel, CommunityLevel.id == CommunityGroup.level_id)
+        .where(GroupPosition.user_id == user_id)
+    )
+    if active_only:
+        stmt = stmt.where(CommunityGroup.status == "active")
+    return list(
+        db.execute(
+            stmt.order_by(CommunityLevel.sort_order.desc(), GroupPosition.assigned_at.desc())
+        ).scalars()
+    )
+
+
+def seat_of(
+    db: Session, user_id: uuid.UUID, group_id: uuid.UUID | None = None
+) -> GroupPosition | None:
+    if group_id is not None:
+        return db.execute(
+            select(GroupPosition).where(
+                GroupPosition.group_id == group_id, GroupPosition.user_id == user_id
+            )
+        ).scalar_one_or_none()
+    active = seats_of(db, user_id, active_only=True)
+    if active:
+        return active[0]
+    all_positions = seats_of(db, user_id, active_only=False)
+    return all_positions[0] if all_positions else None
 
 
 def group_or_404(db: Session, group_id: uuid.UUID) -> CommunityGroup:
@@ -74,8 +101,7 @@ def can_view_group(db: Session, viewer: User, group_id: uuid.UUID) -> bool:
     """Members of the board, its authorised reviewers, and staff."""
     if viewer.role in STAFF:
         return True
-    mine = seat_of(db, viewer.id)
-    if mine is not None and mine.group_id == group_id:
+    if seat_of(db, viewer.id, group_id) is not None:
         return True
     return db.get(GroupReviewer, (group_id, viewer.id)) is not None
 
@@ -275,12 +301,15 @@ def member_card(db: Session, viewer: User, target_id: uuid.UUID) -> MemberCard:
     target = db.get(User, target_id)
     if target is None or target.account_status != "active":
         raise ApiError(404, "That member wasn't found.")
-    target_seat = seat_of(db, target.id)
-    viewer_seat = seat_of(db, viewer.id)
-    same_group = (
-        target_seat is not None
-        and viewer_seat is not None
-        and target_seat.group_id == viewer_seat.group_id
+    target_seats = seats_of(db, target.id)
+    viewer_seats = seats_of(db, viewer.id)
+    viewer_by_group = {p.group_id: p for p in viewer_seats}
+    shared_pairs = [
+        (viewer_by_group[p.group_id], p) for p in target_seats if p.group_id in viewer_by_group
+    ]
+    same_group = bool(shared_pairs)
+    target_seat = (
+        shared_pairs[0][1] if shared_pairs else (target_seats[0] if target_seats else None)
     )
     privacy = db.get(ProfilePrivacy, target.id) or ProfilePrivacy(
         phone_visibility="private",
@@ -291,13 +320,10 @@ def member_card(db: Session, viewer: User, target_id: uuid.UUID) -> MemberCard:
     )
     itself = viewer.id == target.id
     # The Legend and any member of the Legend's board may always reach each other.
-    legend_link = same_group and (
-        (viewer_seat is not None and viewer_seat.seat_index == 1)
-        or (target_seat is not None and target_seat.seat_index == 1)
-    )
+    legend_link = any(vs.seat_index == 1 or ts.seat_index == 1 for vs, ts in shared_pairs)
     allowed = itself or same_group or viewer.role in STAFF or privacy.directory_listed
-    if target_seat is not None and not allowed:
-        allowed = can_view_group(db, viewer, target_seat.group_id)
+    if not allowed:
+        allowed = any(can_view_group(db, viewer, p.group_id) for p in target_seats)
     if not allowed:
         raise ApiError(404, "That member wasn't found.")
 
@@ -441,7 +467,9 @@ def apply_assignment(
         db.flush()
     except IntegrityError as exc:
         db.rollback()
-        raise ApiError(409, "That member already has a seat. Vacate it first.") from exc
+        raise ApiError(
+            409, "That member already has a seat on this board. Vacate it first."
+        ) from exc
     db.add(
         StatusEvent(
             subject_user_id=user_id,
@@ -517,26 +545,39 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
     the member was seated; nobody is ever seated twice.
     """
     already = db.execute(
-        select(GroupPosition.id).where(GroupPosition.user_id == user.id)
+        select(GroupPosition.id).where(GroupPosition.user_id == user.id).limit(1)
     ).scalar_one_or_none()
     if already is not None or user.upline_user_id is None:
         return False
-    upline_row = db.execute(
+    upline_rows = db.execute(
         select(
             GroupPosition.group_id,
             GroupPosition.seat_index,
             CommunityGroup.left_split_at,
             CommunityGroup.right_split_at,
+            CommunityGroup.level_id,
         )
         .join(CommunityGroup, CommunityGroup.id == GroupPosition.group_id)
+        .join(CommunityLevel, CommunityLevel.id == CommunityGroup.level_id)
         .where(
             GroupPosition.user_id == user.upline_user_id,
             CommunityGroup.status == "active",
         )
-    ).first()
-    if upline_row is None:
+        .order_by(CommunityLevel.sort_order.asc(), GroupPosition.assigned_at.asc())
+    ).all()
+    if not upline_rows:
         return False
-    group_id, upline_seat_index, left_split_at, right_split_at = upline_row
+    # Prefer the upline's board matching the newcomer's level (e.g. GENESIS),
+    # otherwise fall back to the upline's lowest-level active board.
+    upline_row = next(
+        (
+            r
+            for r in upline_rows
+            if user.current_level_id is not None and r[4] == user.current_level_id
+        ),
+        upline_rows[0],
+    )
+    group_id, upline_seat_index, left_split_at, right_split_at, _level_id = upline_row
     closed_branches: set[str] = set()
     if left_split_at is not None:
         closed_branches.add("left")
