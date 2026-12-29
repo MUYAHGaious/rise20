@@ -95,6 +95,29 @@ def seat_status(db: Session, group_id: uuid.UUID, seat_index: int) -> str:
     ).scalar_one()
 
 
+def _seat_index_of(db: Session, group_id: uuid.UUID, member_id: uuid.UUID) -> int | None:
+    return db.execute(
+        select(GroupPosition.seat_index).where(
+            GroupPosition.group_id == group_id, GroupPosition.user_id == member_id
+        )
+    ).scalar_one_or_none()
+
+
+def _vacate_user_seat(db: Session, group_id: uuid.UUID, member_id: uuid.UUID) -> None:
+    idx = _seat_index_of(db, group_id, member_id)
+    if idx is not None:
+        apply_assignment(
+            db,
+            group_id=group_id,
+            seat_index=idx,
+            user_id=None,
+            actor=None,
+            approver=None,
+            reason="test cleanup",
+        )
+        db.commit()
+
+
 def make_moderator(api: Api, db: Session, email: str) -> None:
     db.execute(update(User).where(User.email == email).values(role="moderator"))
     db.commit()
@@ -171,21 +194,11 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["status"] == "accepted"
     target_id = uuid.UUID(offer["target_board"]["id"])
-    assert expected[1] in (seat_user(db, target_id, 1), seat_user(db, target_id, 8))
+    assert expected[1] is not None
+    assert _seat_index_of(db, target_id, expected[1]) is not None
     assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
     # Clean up extra seat on IGNITE board so migration downgrade stays clean.
-    for s_idx in (1, 8):
-        if seat_user(db, target_id, s_idx) == expected[1]:
-            apply_assignment(
-                db,
-                group_id=target_id,
-                seat_index=s_idx,
-                user_id=None,
-                actor=None,
-                approver=None,
-                reason="test cleanup",
-            )
-    db.commit()
+    _vacate_user_seat(db, target_id, expected[1])
 
 
 def test_a_board_that_is_not_full_cannot_split(api: Api, db: Session) -> None:
@@ -1333,18 +1346,7 @@ def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
         assert seat_user(db, ignite_id, s_idx) != newcomer_id
 
     # Release the extra seat so migration downgrade round-trip stays clean.
-    for s_idx in (1, 8):
-        if seat_user(db, ignite_id, s_idx) == legend_id:
-            apply_assignment(
-                db,
-                group_id=ignite_id,
-                seat_index=s_idx,
-                user_id=None,
-                actor=None,
-                approver=None,
-                reason="test cleanup",
-            )
-    db.commit()
+    _vacate_user_seat(db, ignite_id, legend_id)
 
 
 def test_upgrade_offer_has_24h_expiry_and_expired_offer_transfers_account_to_system(
@@ -1458,31 +1460,22 @@ def test_enabling_auto_join_immediately_accepts_existing_pending_offer(
     group = make_board(db, seat_map)
     legend_id = user_id(db, emails[0])
 
-    sign_in(api, {"email": emails[0], "password": PASSWORD})
-    for s in (12, 13, 14, 15):
-        assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+    with _isolate_level_boards(db, "IGNITE"):
+        sign_in(api, {"email": emails[0], "password": PASSWORD})
+        for s in (12, 13, 14, 15):
+            assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
 
-    offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
-    assert offer is not None
-    assert offer["target_board"]["level"]["code"] == "IGNITE"
-    ignite_id = uuid.UUID(offer["target_board"]["id"])
+        offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+        assert offer is not None
+        assert offer["target_board"]["level"]["code"] == "IGNITE"
+        ignite_id = uuid.UUID(offer["target_board"]["id"])
 
-    # Turning on auto-join accepts the pending offer right away.
-    res = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
-    assert res.status_code == 200, res.text
-    assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
-    assert legend_id in (seat_user(db, ignite_id, 1), seat_user(db, ignite_id, 8))
-
-    # Clean up extra seat so migration downgrade round-trip stays clean.
-    for s_idx in (1, 8):
-        if seat_user(db, ignite_id, s_idx) == legend_id:
-            apply_assignment(
-                db,
-                group_id=ignite_id,
-                seat_index=s_idx,
-                user_id=None,
-                actor=None,
-                approver=None,
-                reason="test cleanup",
-            )
-    db.commit()
+        try:
+            # Turning on auto-join accepts the pending offer right away.
+            res = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
+            assert res.status_code == 200, res.text
+            assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
+            assert _seat_index_of(db, ignite_id, legend_id) == 1
+        finally:
+            # Clean up extra seat so migration downgrade round-trip stays clean.
+            _vacate_user_seat(db, ignite_id, legend_id)
