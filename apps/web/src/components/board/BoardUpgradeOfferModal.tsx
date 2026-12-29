@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
+import { CrossIcon } from "@/components/ui/icons";
 import { buttonPrimary } from "@/components/ui/layout";
 import { api, errorMessage } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -24,7 +25,13 @@ function formatCountdown(msLeft: number): string {
  * gifted them, unlocking the next level board with a 24-hour countdown.
  * If the deadline runs out, account ownership transfers to the system.
  */
-export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) {
+export function BoardUpgradeOfferModal({
+  offer,
+  onDismiss,
+}: {
+  offer: BoardUpgradeOffer;
+  onDismiss?: () => void;
+}) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -74,21 +81,44 @@ export function BoardUpgradeOfferModal({ offer }: { offer: BoardUpgradeOffer }) 
     router.refresh();
   }
 
+  function dismissForNow() {
+    ref.current?.close();
+    setDone(true);
+    onDismiss?.();
+  }
+
   if (done) return null;
 
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onCancel={(e) => e.preventDefault()}
+      onCancel={(e) => {
+        if (onDismiss) {
+          e.preventDefault();
+          dismissForNow();
+        } else {
+          e.preventDefault();
+        }
+      }}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-gold/60 bg-panel p-0 text-fg shadow-2xl"
     >
       <motion.div
         initial={{ y: 24, opacity: 0, scale: 0.94 }}
         animate={{ y: 0, opacity: 1, scale: 1 }}
         transition={{ type: "spring", stiffness: 360, damping: 28 }}
-        className="p-6 text-center"
+        className="relative p-6 text-center"
       >
+        {onDismiss ? (
+          <button
+            type="button"
+            onClick={dismissForNow}
+            aria-label="Close for now — countdown keeps running"
+            className="absolute top-3 right-3 grid size-10 place-items-center rounded-full text-muted hover:bg-panel-raised hover:text-fg"
+          >
+            <CrossIcon size={18} />
+          </button>
+        ) : null}
         <div className="mx-auto mb-3 flex justify-center">
           <Emblem name={LEVEL_EMBLEM[offer.target_board.level.code] ?? "star"} size={64} />
         </div>

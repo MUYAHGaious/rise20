@@ -64,6 +64,79 @@
   --color-success: #6ee7b7;
 }
 
+/* Flat, solid level backgrounds so each board level looks unmistakably distinct. */
+[data-level="GENESIS"] {
+  --board-bg: #eef3fb;
+  --board-border: #c7d6ee;
+  --board-pill-bg: #dde7f7;
+  --board-pill-fg: #1d3b6b;
+}
+[data-level="IGNITE"] {
+  --board-bg: #fdf3ea;
+  --board-border: #efc9a4;
+  --board-pill-bg: #fae3cc;
+  --board-pill-fg: #9a3e10;
+}
+[data-level="ASCEND"] {
+  --board-bg: #ebf7f4;
+  --board-border: #a7ddd0;
+  --board-pill-bg: #d2f0e8;
+  --board-pill-fg: #0f5c4d;
+}
+[data-level="SUMMIT"] {
+  --board-bg: #f2effb;
+  --board-border: #ccc0f0;
+  --board-pill-bg: #e4dcf9;
+  --board-pill-fg: #492f8a;
+}
+[data-level="APEX"] {
+  --board-bg: #fbf6e8;
+  --board-border: #e5ce8b;
+  --board-pill-bg: #f5e8c2;
+  --board-pill-fg: #7c580e;
+}
+
+:root[data-theme="dark"] [data-level="GENESIS"] {
+  --board-bg: #111d33;
+  --board-border: #2a4168;
+  --board-pill-bg: #1d3054;
+  --board-pill-fg: #e7c16f;
+}
+:root[data-theme="dark"] [data-level="IGNITE"] {
+  --board-bg: #241715;
+  --board-border: #6b3b2a;
+  --board-pill-bg: #3d2119;
+  --board-pill-fg: #f6a96c;
+}
+:root[data-theme="dark"] [data-level="ASCEND"] {
+  --board-bg: #0f2326;
+  --board-border: #22595b;
+  --board-pill-bg: #163a3e;
+  --board-pill-fg: #5eead4;
+}
+:root[data-theme="dark"] [data-level="SUMMIT"] {
+  --board-bg: #1a1630;
+  --board-border: #443878;
+  --board-pill-bg: #2b2352;
+  --board-pill-fg: #c4b5fd;
+}
+:root[data-theme="dark"] [data-level="APEX"] {
+  --board-bg: #211b10;
+  --board-border: #735a24;
+  --board-pill-bg: #382d14;
+  --board-pill-fg: #f3dca8;
+}
+
+.board-level-surface {
+  background: var(--board-bg, var(--color-panel));
+  border-color: var(--board-border, var(--color-line));
+}
+.board-level-pill {
+  background: var(--board-pill-bg, var(--color-panel-raised));
+  color: var(--board-pill-fg, var(--color-fg));
+  border-color: var(--board-border, var(--color-line));
+}
+
 /* Flat, solid page colour: no gradients anywhere (the user's direction). */
 html {
   color: var(--color-text);
@@ -137,7 +210,7 @@ body {
     height: 100dvw;
     transform-origin: top left;
     transform: rotate(90deg) translate(0, -100dvw);
-    background: var(--page);
+    background: var(--board-bg, var(--page));
     z-index: 40;
     overflow: hidden;
     display: flex;

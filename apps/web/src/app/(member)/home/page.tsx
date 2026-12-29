@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Emblem, LEVEL_EMBLEM, type EmblemName } from "@/components/brand/Emblem";
-import { JourneyProgress } from "@/components/journey/JourneyProgress";
+import { InteractiveJourney } from "@/components/journey/InteractiveJourney";
 import { Card, formatWhen } from "@/components/ui/layout";
 import { BellIcon, BoardIcon, ChatIcon, ChevronRightIcon, CheckIcon, CommunityIcon, InviteIcon, ShieldIcon, UserIcon } from "@/components/ui/icons";
 import { requireMember } from "@/lib/api/server";
@@ -39,14 +39,16 @@ export default async function HomePage() {
   const tr = await getTranslations("roles");
   const ts = await getTranslations("status");
   const { api, me } = await requireMember();
-  const [{ data: d }, { data: notes }, { data: sessions }, { data: myBoards }] = await Promise.all([
+  const [{ data: d }, { data: notes }, { data: sessions }, { data: myBoards }, { data: pendingUpgrade }] = await Promise.all([
     api.GET("/api/v1/dashboard/summary"),
     api.GET("/api/v1/notifications", { params: { query: { limit: 5 } } }),
     api.GET("/api/v1/auth/sessions"),
     api.GET("/api/v1/groups/mine"),
+    api.GET("/api/v1/board-upgrades/pending"),
   ]);
   if (!d) throw new Error("Dashboard unavailable");
   const boardList = myBoards?.items ?? [];
+  const pendingOffer = pendingUpgrade?.offer ?? null;
   const firstName = d.display_name.split(" ")[0];
 
   return (
@@ -132,36 +134,70 @@ export default async function HomePage() {
         </nav>
 
         <Card title={t("journey")}>
-          <JourneyProgress journey={d.journey} />
+          <InteractiveJourney journey={d.journey} boards={boardList} pendingOffer={pendingOffer} />
         </Card>
       </div>
 
       <div className="grid content-start gap-6">
-        {boardList.length > 1 ? (
+        {boardList.length > 1 || pendingOffer ? (
           <section aria-label="Your active boards" className="grid gap-2 border-t border-line pt-5">
             <h2 className="font-display text-lg font-semibold tracking-tight">Your boards</h2>
             {boardList.map((b) => (
               <Link
                 key={b.group.id}
+                data-level={b.group.level.code}
                 href={`/board?group=${b.group.id}`}
-                className="flex items-center gap-4 rounded-2xl border border-line bg-panel px-4 py-3 hover:ring-1 hover:ring-line-strong"
+                className="board-level-surface flex items-center gap-4 rounded-2xl border px-4 py-3 hover:ring-1 hover:ring-line-strong"
               >
                 <BoardIcon size={24} className="shrink-0 text-accent" />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{b.group.name}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="truncate font-semibold">{b.group.name}</span>
+                    <span className="board-level-pill rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                      {b.group.level.display_name}
+                    </span>
+                  </span>
                   <span className="block text-sm text-muted">
-                    {b.group.level.display_name} · {tr(b.role)} · {ts(b.status)}
+                    {tr(b.role)} · {ts(b.status)}
                   </span>
                 </span>
                 <ChevronRightIcon className="shrink-0 text-muted" />
               </Link>
             ))}
+            {pendingOffer ? (
+              <div
+                data-level={pendingOffer.target_board.level.code}
+                className="board-level-surface flex items-center gap-4 rounded-2xl border-2 border-dashed px-4 py-3"
+              >
+                <Emblem name={LEVEL_EMBLEM[pendingOffer.target_board.level.code] ?? "star"} size={36} className="shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">
+                    {pendingOffer.target_board.level.display_name} board unlocked!
+                  </span>
+                  <span className="block text-sm text-muted">
+                    Click {pendingOffer.target_board.level.display_name} in your journey above to join{" "}
+                    {pendingOffer.target_board.name}.
+                  </span>
+                </span>
+              </div>
+            ) : null}
           </section>
         ) : d.group ? (
-          <Link href="/board" className="flex items-center gap-4 border-t border-line pt-5 hover:text-accent">
+          <Link
+            data-level={d.level?.code}
+            href="/board"
+            className="board-level-surface flex items-center gap-4 rounded-2xl border px-4 py-3 hover:ring-1 hover:ring-line-strong"
+          >
             <BoardIcon size={26} className="shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
-              <span className="block font-display text-lg font-semibold tracking-tight">{d.group.name}</span>
+              <span className="flex items-center gap-2">
+                <span className="font-display text-lg font-semibold tracking-tight">{d.group.name}</span>
+                {d.level ? (
+                  <span className="board-level-pill rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                    {d.level.display_name}
+                  </span>
+                ) : null}
+              </span>
               <span className="block text-sm text-muted">{d.unread_chat > 0 ? `${d.unread_chat} new chat messages` : "Open your board"}</span>
             </span>
             <ChevronRightIcon className="shrink-0 text-muted" />

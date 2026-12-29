@@ -42,9 +42,8 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
           notificationId={splitNote.id}
           oldBoard={splitNote.params.old_board ?? "your previous board"}
           newBoard={splitNote.params.new_board ?? "your new board"}
-          oldLevel={splitNote.params.old_level ?? "previous"}
-          newLevel={splitNote.params.new_level ?? "next"}
-          newLevelCode={splitNote.params.new_level_code ?? "IGNITE"}
+          newLevel={splitNote.params.new_level ?? "GENESIS"}
+          newLevelCode={splitNote.params.new_level_code ?? "GENESIS"}
           oldRole={splitNote.params.old_role ?? "member"}
           newRole={splitNote.params.new_role ?? "member"}
           branch={splitNote.params.branch ?? "left"}

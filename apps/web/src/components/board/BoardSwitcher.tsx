@@ -31,17 +31,18 @@ export function BoardSwitcher({
           return (
             <Link
               key={b.group.id}
+              data-level={b.group.level.code}
               href={`/board?group=${b.group.id}`}
               aria-current={active ? "page" : undefined}
               className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
                 active
                   ? "bg-navy text-gold ring-2 ring-gold"
-                  : "bg-panel text-fg ring-1 ring-line hover:ring-line-strong"
+                  : "board-level-surface border text-fg hover:ring-1 hover:ring-line-strong"
               }`}
             >
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                  active ? "bg-gold/20 text-gold" : "bg-panel-raised text-muted"
+                  active ? "bg-gold/20 text-gold" : "board-level-pill border"
                 }`}
               >
                 {b.group.level.display_name}

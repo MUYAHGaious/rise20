@@ -56,7 +56,10 @@ export default async function PublicBoardPage(props: PageProps<"/board/[id]">) {
   }
 
   return (
-    <main className="mx-auto grid w-full max-w-5xl gap-5 px-4 py-8 sm:px-6">
+    <main
+      data-level={board.group.level.code}
+      className="mx-auto grid w-full max-w-5xl gap-5 px-4 py-8 sm:px-6"
+    >
       <div className="board-chrome relative">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -64,7 +67,7 @@ export default async function PublicBoardPage(props: PageProps<"/board/[id]">) {
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
               {board.group.name}
             </h1>
-            <p className="mt-2 inline-flex items-center gap-2 rounded-full py-1 pr-3 pl-1.5 text-sm font-medium ring-1 ring-line">
+            <p className="board-level-pill mt-2 inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-sm font-semibold">
               <Emblem name={LEVEL_EMBLEM[board.group.level.code] ?? "star"} size={26} />
               {board.group.level.display_name} level
             </p>
@@ -94,7 +97,7 @@ export default async function PublicBoardPage(props: PageProps<"/board/[id]">) {
         </div>
       </div>
 
-      <div className="board-stage min-w-0 pt-6 border-t border-line">
+      <div className="board-stage board-level-surface min-w-0 rounded-2xl border p-4 sm:p-6">
         <div className="min-h-0 flex-1 overflow-auto pb-2" role="region" aria-label="Board wheel" tabIndex={0}>
           <p className="portrait-only mb-2 text-center text-xs text-muted">The board is sideways — scroll to explore</p>
           <div className="board-wheel flex items-center gap-2 py-2 pt-7">

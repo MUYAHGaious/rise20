@@ -1,13 +1,14 @@
 """Board split mechanics: a full board splits into two successor boards."""
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 
 import pytest
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.models import CommunityGroup, GroupPosition, User
+from app.db.models import CommunityGroup, CommunityLevel, GroupPosition, User
 from app.modules.board.service import apply_assignment, create_group
 from tests.conftest import Api
 from tests.helpers import PASSWORD, new_invitation, register, register_and_verify, sign_in
@@ -23,6 +24,37 @@ def db(app_engine: Engine) -> Iterator[Session]:
 
 def user_id(db: Session, email: str) -> uuid.UUID:
     return db.execute(select(User.id).where(User.email == email)).scalar_one()
+
+
+@contextmanager
+def _isolate_level_boards(
+    db: Session, level_code: str, keep_ids: set[uuid.UUID] | None = None
+) -> Generator[None]:
+    """Temporarily archive other active boards at `level_code` for deterministic tests."""
+    keep = keep_ids or set()
+    lv = db.execute(select(CommunityLevel).where(CommunityLevel.code == level_code)).scalar_one()
+    stmt = select(CommunityGroup.id).where(
+        CommunityGroup.level_id == lv.id,
+        CommunityGroup.status == "active",
+    )
+    if keep:
+        stmt = stmt.where(CommunityGroup.id.not_in(keep))
+    other_ids = list(db.execute(stmt).scalars())
+    if other_ids:
+        db.execute(
+            update(CommunityGroup).where(CommunityGroup.id.in_(other_ids)).values(status="archived")
+        )
+        db.commit()
+    try:
+        yield
+    finally:
+        if other_ids:
+            db.execute(
+                update(CommunityGroup)
+                .where(CommunityGroup.id.in_(other_ids))
+                .values(status="active")
+            )
+            db.commit()
 
 
 def make_board(db: Session, seats: dict[int, str], level_code: str = "GENESIS") -> uuid.UUID:
@@ -110,8 +142,9 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
         )
         assert sorted(successors) == ["GENESIS Left", "GENESIS Right"]
 
-    # Left board: Legend = old Guide (seat 2), Guides = old Builders (4, 5),
-    # Builders = old Sparks (8-11), Spark seats 8-15 open until the old Legend accepts.
+    # Left board: same GENESIS level, Legend = old Guide (seat 2), Guides = old Builders (4, 5),
+    # Builders = old Sparks (8-11), Spark seats 8-15 open.
+    assert left["group"]["level"]["code"] == "GENESIS"
     assert left["seats"][0]["occupant"]["member_id"] == str(expected[2])
     assert left["seats"][1]["occupant"]["member_id"] == str(expected[4])
     assert left["seats"][2]["occupant"]["member_id"] == str(expected[5])
@@ -120,13 +153,16 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
     assert left["seats"][7]["occupant"] is None
     assert left["seats"][8]["occupant"] is None
 
-    # The old Legend receives an accept/decline upgrade offer and joins seat 8 on accept.
+    # The old Legend receives a compulsory upgrade offer for a SEPARATE IGNITE board
+    # (never a same-level split child like GENESIS Left / GENESIS Right).
     sign_in(api, {"email": emails[0], "password": PASSWORD})
     pending = api.client.get("/api/v1/board-upgrades/pending")
     assert pending.status_code == 200, pending.text
     offer = pending.json()["offer"]
     assert offer is not None
-    assert offer["target_board"]["name"] == "GENESIS Left"
+    assert offer["target_board"]["level"]["code"] == "IGNITE"
+    assert offer["target_board"]["name"] not in ("GENESIS Left", "GENESIS Right")
+    assert offer["target_board"]["id"] != str(group)
     assert offer["status"] == "pending"
 
     accepted = api.client.post(
@@ -134,8 +170,22 @@ def test_a_full_board_splits_into_two_successor_boards(api: Api, db: Session) ->
     )
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["status"] == "accepted"
-    assert seat_user(db, uuid.UUID(left["group"]["id"]), 8) == expected[1]
+    target_id = uuid.UUID(offer["target_board"]["id"])
+    assert expected[1] in (seat_user(db, target_id, 1), seat_user(db, target_id, 8))
     assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
+    # Clean up extra seat on IGNITE board so migration downgrade stays clean.
+    for s_idx in (1, 8):
+        if seat_user(db, target_id, s_idx) == expected[1]:
+            apply_assignment(
+                db,
+                group_id=target_id,
+                seat_index=s_idx,
+                user_id=None,
+                actor=None,
+                approver=None,
+                reason="test cleanup",
+            )
+    db.commit()
 
 
 def test_a_board_that_is_not_full_cannot_split(api: Api, db: Session) -> None:
@@ -749,12 +799,14 @@ def test_after_one_side_splits_newcomers_fill_the_other_side_and_second_split_ar
     sign_in(api, {"email": seat_map[1], "password": PASSWORD})
     offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
     assert offer is not None
-    assert offer["target_board"]["name"] == "GENESIS Left"
+    assert offer["target_board"]["level"]["code"] == "IGNITE"
+    assert offer["target_board"]["name"] not in ("GENESIS Left", "GENESIS Right")
     accepted = api.client.post(
         f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
     )
     assert accepted.status_code == 200, accepted.text
-    assert seat_user(db, uuid.UUID(offer["target_board"]["id"]), 8) == legend_id
+    target_id = uuid.UUID(offer["target_board"]["id"])
+    assert legend_id in (seat_user(db, target_id, 1), seat_user(db, target_id, 8))
 
 
 def test_one_side_full_with_empty_other_side_keeps_legend_on_original_board(
@@ -856,16 +908,18 @@ def test_legend_confirming_final_spark_gets_upgrade_offer_and_can_accept(
 
     offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
     assert offer is not None
-    assert offer["target_board"]["name"] == "GENESIS Left"
+    assert offer["target_board"]["level"]["code"] == "IGNITE"
+    assert offer["target_board"]["name"] not in ("GENESIS Left", "GENESIS Right")
     accepted = api.client.post(
         f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
     )
     assert accepted.status_code == 200, accepted.text
     board = api.client.get("/api/v1/groups/current").json()
-    assert board["group"]["name"] == "GENESIS Left"
-    assert board["my_seat_index"] == 8
-    assert board["seats"][7]["occupant"]["member_id"] == str(legend_id)
-    assert board["seats"][7]["status"] == "pending"
+    assert board["group"]["id"] == offer["target_board"]["id"]
+    assert board["group"]["level"]["code"] == "IGNITE"
+    assert board["my_seat_index"] in (1, 8)
+    idx = board["my_seat_index"]
+    assert board["seats"][idx - 1]["occupant"]["member_id"] == str(legend_id)
 
 
 def test_filling_last_builder_on_already_confirmed_side_auto_splits(api: Api, db: Session) -> None:
@@ -1058,82 +1112,88 @@ def test_four_confirmed_sparks_unlock_next_level_and_legend_stays_on_both_boards
 ) -> None:
     from app.db.models import Gift
 
-    emails = _register_many(api, db, 15)  # legend + 7 left + 7 right
+    emails = _register_many(api, db, 16)  # 15 on GENESIS + 1 founding IGNITE Legend
     seat_map = {i + 1: emails[i] for i in range(15)}
     group = make_board(db, seat_map)
+    ignite_id = make_board(db, {1: emails[15]}, level_code="IGNITE")
     before = _group_ids(db)
     legend_id = user_id(db, emails[0])
-    right_guide_id = user_id(db, emails[2])
+    ignite_legend_id = user_id(db, emails[15])
 
-    # Legend confirms Right's 4 Sparks (seats 12-15) -> Right splits -> IGNITE unlocked.
-    sign_in(api, {"email": emails[0], "password": PASSWORD})
-    for s in (12, 13, 14, 15):
-        r = api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm")
-        assert r.status_code == 200, r.text
+    with _isolate_level_boards(db, "IGNITE", keep_ids={ignite_id}):
+        # Legend confirms Right's 4 Sparks (seats 12-15) -> Right splits at GENESIS -> IGNITE unlocked.
+        sign_in(api, {"email": emails[0], "password": PASSWORD})
+        for s in (12, 13, 14, 15):
+            r = api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm")
+            assert r.status_code == 200, r.text
 
-    with Session(api.engine) as s:
-        created = [g for g in _new_groups(s, before) if g.name == "GENESIS Right"]
-        assert len(created) == 1
-        ignite_id = created[0].id
+        with Session(api.engine) as s:
+            created = [g for g in _new_groups(s, before) if g.name == "GENESIS Right"]
+            assert len(created) == 1
+            genesis_lv = s.get(CommunityLevel, created[0].level_id)
+            assert genesis_lv is not None
+            assert genesis_lv.code == "GENESIS"
+            genesis_right_id = created[0].id
 
-    # Compulsory IGNITE offer is unlocked immediately while Legend is still on GENESIS.
-    offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
-    assert offer is not None
-    assert offer["target_board"]["id"] == str(ignite_id)
-    assert offer["target_board"]["level"]["code"] == "IGNITE"
+        # Compulsory IGNITE offer targets the SEPARATE IGNITE board (never GENESIS Right).
+        offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+        assert offer is not None
+        assert offer["target_board"]["id"] == str(ignite_id)
+        assert offer["target_board"]["id"] != str(genesis_right_id)
+        assert offer["target_board"]["level"]["code"] == "IGNITE"
 
-    accepted = api.client.post(
-        f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
-    )
-    assert accepted.status_code == 200, accepted.text
+        accepted = api.client.post(
+            f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
+        )
+        assert accepted.status_code == 200, accepted.text
 
-    # Legend is now active on BOTH GENESIS (seat 1) and IGNITE (pending Spark seat 8).
-    my_boards = api.client.get("/api/v1/groups/mine").json()["items"]
-    assert [(b["group"]["level"]["code"], b["role"]) for b in my_boards] == [
-        ("GENESIS", "legend"),
-        ("IGNITE", "spark"),
-    ]
-    assert seat_user(db, group, 1) == legend_id
-    assert seat_user(db, ignite_id, 8) == legend_id
-    assert seat_status(db, ignite_id, 8) == "pending"
+        # Legend is now active on BOTH GENESIS (seat 1) and the separate IGNITE board (pending Spark seat 8).
+        my_boards = api.client.get("/api/v1/groups/mine").json()["items"]
+        assert [(b["group"]["level"]["code"], b["role"]) for b in my_boards] == [
+            ("GENESIS", "legend"),
+            ("IGNITE", "spark"),
+        ]
+        assert seat_user(db, group, 1) == legend_id
+        assert seat_user(db, ignite_id, 8) == legend_id
+        assert seat_status(db, ignite_id, 8) == "pending"
 
-    # Joining automatically created a pending Gift to the IGNITE Legend (old Right Guide seat 3).
-    with Session(api.engine) as s:
-        gift = s.execute(
-            select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == legend_id)
-        ).scalar_one()
-        assert gift.recipient_user_id == right_guide_id
-        assert gift.status == "pending"
+        # Joining automatically created a pending Gift to the separate IGNITE board's Legend.
+        with Session(api.engine) as s:
+            gift = s.execute(
+                select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == legend_id)
+            ).scalar_one()
+            assert gift.recipient_user_id == ignite_legend_id
+            assert gift.status == "pending"
 
-    # IGNITE Legend received an unread incoming gift notification.
-    sign_in(api, {"email": emails[2], "password": PASSWORD})
-    notes = api.client.get("/api/v1/notifications", params={"limit": 20}).json()["items"]
-    gift_notes = [n for n in notes if n["event_type"] == "gift.pending" and not n["read"]]
-    assert len(gift_notes) >= 1
-    assert gift_notes[0]["params"]["group_id"] == str(ignite_id)
+        # IGNITE Legend received an unread incoming gift notification.
+        sign_in(api, {"email": emails[15], "password": PASSWORD})
+        notes = api.client.get("/api/v1/notifications", params={"limit": 20}).json()["items"]
+        gift_notes = [n for n in notes if n["event_type"] == "gift.pending" and not n["read"]]
+        assert len(gift_notes) >= 1
+        assert gift_notes[0]["params"]["group_id"] == str(ignite_id)
 
-    # Confirming the gift flips the upgraded Legend's Spark seat on IGNITE to confirmed.
-    assert api.client.post(f"/api/v1/gifts/{gift.id}/confirm").status_code == 200
-    assert seat_status(db, ignite_id, 8) == "confirmed"
+        # Confirming the gift flips the upgraded Legend's Spark seat on IGNITE to confirmed.
+        assert api.client.post(f"/api/v1/gifts/{gift.id}/confirm").status_code == 200
+        assert seat_status(db, ignite_id, 8) == "confirmed"
 
-    # Legend finishes confirming Left's 4 Sparks on GENESIS -> GENESIS archives & kicks Legend out.
-    sign_in(api, {"email": emails[0], "password": PASSWORD})
-    for s in (8, 9, 10, 11):
-        r = api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm")
-        assert r.status_code == 200, r.text
+        # Legend finishes confirming Left's 4 Sparks on GENESIS -> GENESIS archives & kicks Legend out.
+        sign_in(api, {"email": emails[0], "password": PASSWORD})
+        for s in (8, 9, 10, 11):
+            r = api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm")
+            assert r.status_code == 200, r.text
 
-    with Session(api.engine) as s:
-        cg = s.get(CommunityGroup, group)
-        assert cg is not None
-        assert cg.status == "archived"
-        assert seat_user(s, group, 1) is None
+        with Session(api.engine) as s:
+            cg = s.get(CommunityGroup, group)
+            assert cg is not None
+            assert cg.status == "archived"
+            assert seat_user(s, group, 1) is None
 
-    # Legend now holds only the IGNITE board.
-    remaining = api.client.get("/api/v1/groups/mine").json()["items"]
-    assert [b["group"]["id"] for b in remaining] == [str(ignite_id)]
+        # Legend now holds only the separate IGNITE board.
+        remaining = api.client.get("/api/v1/groups/mine").json()["items"]
+        assert [b["group"]["id"] for b in remaining] == [str(ignite_id)]
 
 
-def test_promoted_members_have_their_user_level_updated(api: Api, db: Session) -> None:
+def test_split_keeps_board_and_promoted_members_at_same_level(api: Api, db: Session) -> None:
     emails = _register_many(api, db, 12)  # legend + 7 right + 3 left + mod
     seat_map = {
         1: emails[0],
@@ -1149,16 +1209,77 @@ def test_promoted_members_have_their_user_level_updated(api: Api, db: Session) -
         8: emails[10],
     }
     make_board(db, seat_map)
+    before = _group_ids(db)
     make_moderator(api, db, emails[11])
     sign_in(api, {"email": emails[11], "password": PASSWORD})
     for s in (12, 13, 14, 15):
         _confirm_review(api, db, seat_map[s])
 
+    with Session(api.engine) as s:
+        created = [g for g in _new_groups(s, before) if g.name == "GENESIS Right"]
+        assert len(created) == 1
+        lv = s.get(CommunityLevel, created[0].level_id)
+        assert lv is not None
+        assert lv.code == "GENESIS"
+
+    # Promoted members stay on GENESIS (they only move to IGNITE by joining a separate IGNITE board).
     for promoted_seat in (3, 6, 7, 12, 13, 14, 15):
         sign_in(api, {"email": seat_map[promoted_seat], "password": PASSWORD})
         journey = api.client.get("/api/v1/journey").json()["levels"]
         current = next(lv for lv in journey if lv["state"] == "current")
-        assert current["code"] == "IGNITE"
+        assert current["code"] == "GENESIS"
+
+
+def test_legend_unlocking_ignite_creates_separate_ignite_board_when_none_open(
+    api: Api, db: Session
+) -> None:
+    emails = _register_many(api, db, 15)
+    seat_map = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seat_map)
+    legend_id = user_id(db, emails[0])
+    before = _group_ids(db)
+
+    with _isolate_level_boards(db, "IGNITE"):
+        sign_in(api, {"email": emails[0], "password": PASSWORD})
+        for s in (12, 13, 14, 15):
+            assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+
+        with Session(api.engine) as s:
+            created = _new_groups(s, before)
+            right = [g for g in created if g.name == "GENESIS Right"]
+            assert len(right) == 1
+            right_lv = s.get(CommunityLevel, right[0].level_id)
+            assert right_lv is not None
+            assert right_lv.code == "GENESIS"
+
+        offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+        assert offer is not None
+        assert offer["target_board"]["level"]["code"] == "IGNITE"
+        assert offer["target_board"]["name"].startswith("IGNITE Board ")
+        ignite_id = uuid.UUID(offer["target_board"]["id"])
+        assert ignite_id != right[0].id
+
+        res = api.client.post(
+            f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
+        )
+        assert res.status_code == 200, res.text
+        # Founding pioneer on the new empty IGNITE board sits at confirmed seat 1.
+        assert seat_user(db, ignite_id, 1) == legend_id
+        assert seat_status(db, ignite_id, 1) == "confirmed"
+        journey = api.client.get("/api/v1/journey").json()["levels"]
+        assert next(lv for lv in journey if lv["state"] == "current")["code"] == "IGNITE"
+
+        # Clean up extra seat so migration downgrade round-trip stays clean.
+        apply_assignment(
+            db,
+            group_id=ignite_id,
+            seat_index=1,
+            user_id=None,
+            actor=None,
+            approver=None,
+            reason="test cleanup",
+        )
+        db.commit()
 
 
 def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
@@ -1192,6 +1313,7 @@ def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
     offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
     assert offer is not None
     ignite_id = uuid.UUID(offer["target_board"]["id"])
+    assert offer["target_board"]["level"]["code"] == "IGNITE"
     assert (
         api.client.post(
             f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
@@ -1207,18 +1329,21 @@ def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
     newcomer = register_and_verify(api, invitation_token=new_invitation(api, inviter=legend_id))
     newcomer_id = user_id(db, newcomer["email"])
     assert seat_user(db, group, 8) == newcomer_id
-    assert seat_user(db, ignite_id, 9) is None
+    for s_idx in (8, 9):
+        assert seat_user(db, ignite_id, s_idx) != newcomer_id
 
     # Release the extra seat so migration downgrade round-trip stays clean.
-    apply_assignment(
-        db,
-        group_id=ignite_id,
-        seat_index=8,
-        user_id=None,
-        actor=None,
-        approver=None,
-        reason="test cleanup",
-    )
+    for s_idx in (1, 8):
+        if seat_user(db, ignite_id, s_idx) == legend_id:
+            apply_assignment(
+                db,
+                group_id=ignite_id,
+                seat_index=s_idx,
+                user_id=None,
+                actor=None,
+                approver=None,
+                reason="test cleanup",
+            )
     db.commit()
 
 
@@ -1275,52 +1400,54 @@ def test_auto_join_setting_automatically_joins_next_board_after_four_sparks(
 ) -> None:
     from app.db.models import Gift
 
-    emails = _register_many(api, db, 15)
+    emails = _register_many(api, db, 16)
     seat_map = {i + 1: emails[i] for i in range(15)}
     group = make_board(db, seat_map)
+    ignite_id = make_board(db, {1: emails[15]}, level_code="IGNITE")
     before = _group_ids(db)
     legend_id = user_id(db, emails[0])
 
-    sign_in(api, {"email": emails[0], "password": PASSWORD})
-    updated = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
-    assert updated.status_code == 200, updated.text
-    assert updated.json()["auto_join_next_board"] is True
+    with _isolate_level_boards(db, "IGNITE", keep_ids={ignite_id}):
+        sign_in(api, {"email": emails[0], "password": PASSWORD})
+        updated = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["auto_join_next_board"] is True
 
-    # Right's 4 Sparks confirm -> auto-join places Legend onto GENESIS Right immediately.
-    for s in (12, 13, 14, 15):
-        assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+        # Right's 4 Sparks confirm -> auto-join places Legend onto the SEPARATE IGNITE board immediately.
+        for s in (12, 13, 14, 15):
+            assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
 
-    with Session(api.engine) as s:
-        created = [g for g in _new_groups(s, before) if g.name == "GENESIS Right"]
-        assert len(created) == 1
-        ignite_id = created[0].id
-        gift = s.execute(
-            select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == legend_id)
-        ).scalar_one()
-        assert gift.status == "pending"
+        with Session(api.engine) as s:
+            created = [g for g in _new_groups(s, before) if g.name == "GENESIS Right"]
+            assert len(created) == 1
+            assert created[0].id != ignite_id
+            gift = s.execute(
+                select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == legend_id)
+            ).scalar_one()
+            assert gift.status == "pending"
 
-    assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
-    assert seat_user(db, group, 1) == legend_id
-    assert seat_user(db, ignite_id, 8) == legend_id
-    assert seat_status(db, ignite_id, 8) == "pending"
+        assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
+        assert seat_user(db, group, 1) == legend_id
+        assert seat_user(db, ignite_id, 8) == legend_id
+        assert seat_status(db, ignite_id, 8) == "pending"
 
-    notes = api.client.get("/api/v1/notifications", params={"limit": 20}).json()["items"]
-    auto_notes = [n for n in notes if n["event_type"] == "board.auto_joined" and not n["read"]]
-    assert len(auto_notes) == 1
-    assert auto_notes[0]["params"]["target_group_id"] == str(ignite_id)
-    assert auto_notes[0]["params"]["gift_deadline_at"]
+        notes = api.client.get("/api/v1/notifications", params={"limit": 20}).json()["items"]
+        auto_notes = [n for n in notes if n["event_type"] == "board.auto_joined" and not n["read"]]
+        assert len(auto_notes) == 1
+        assert auto_notes[0]["params"]["target_group_id"] == str(ignite_id)
+        assert auto_notes[0]["params"]["gift_deadline_at"]
 
-    # Clean up extra seat so migration downgrade round-trip stays clean.
-    apply_assignment(
-        db,
-        group_id=ignite_id,
-        seat_index=8,
-        user_id=None,
-        actor=None,
-        approver=None,
-        reason="test cleanup",
-    )
-    db.commit()
+        # Clean up extra seat so migration downgrade round-trip stays clean.
+        apply_assignment(
+            db,
+            group_id=ignite_id,
+            seat_index=8,
+            user_id=None,
+            actor=None,
+            approver=None,
+            reason="test cleanup",
+        )
+        db.commit()
 
 
 def test_enabling_auto_join_immediately_accepts_existing_pending_offer(
@@ -1337,22 +1464,25 @@ def test_enabling_auto_join_immediately_accepts_existing_pending_offer(
 
     offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
     assert offer is not None
+    assert offer["target_board"]["level"]["code"] == "IGNITE"
     ignite_id = uuid.UUID(offer["target_board"]["id"])
 
     # Turning on auto-join accepts the pending offer right away.
     res = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
     assert res.status_code == 200, res.text
     assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
-    assert seat_user(db, ignite_id, 8) == legend_id
+    assert legend_id in (seat_user(db, ignite_id, 1), seat_user(db, ignite_id, 8))
 
     # Clean up extra seat so migration downgrade round-trip stays clean.
-    apply_assignment(
-        db,
-        group_id=ignite_id,
-        seat_index=8,
-        user_id=None,
-        actor=None,
-        approver=None,
-        reason="test cleanup",
-    )
+    for s_idx in (1, 8):
+        if seat_user(db, ignite_id, s_idx) == legend_id:
+            apply_assignment(
+                db,
+                group_id=ignite_id,
+                seat_index=s_idx,
+                user_id=None,
+                actor=None,
+                approver=None,
+                reason="test cleanup",
+            )
     db.commit()

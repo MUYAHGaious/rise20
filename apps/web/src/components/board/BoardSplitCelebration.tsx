@@ -13,7 +13,6 @@ type Props = {
   notificationId: string;
   oldBoard: string;
   newBoard: string;
-  oldLevel: string;
   newLevel: string;
   newLevelCode: string;
   oldRole: string;
@@ -30,7 +29,6 @@ export function BoardSplitCelebration({
   notificationId,
   oldBoard,
   newBoard,
-  oldLevel,
   newLevel,
   newLevelCode,
   oldRole,
@@ -166,9 +164,8 @@ export function BoardSplitCelebration({
           <span>{newRole}</span>
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          Your {branch} side on <span className="font-medium text-fg">{oldBoard}</span> ({oldLevel}) filled up and moved to{" "}
-          <span className="font-medium text-fg">{newBoard}</span> at the{" "}
-          <span className="font-medium text-fg">{newLevel}</span> level.
+          Your {branch} side on <span className="font-medium text-fg">{oldBoard}</span> filled up and moved up on{" "}
+          <span className="font-medium text-fg">{newBoard}</span> ({newLevel} level).
         </p>
 
         <button

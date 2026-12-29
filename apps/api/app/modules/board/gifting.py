@@ -3,12 +3,14 @@
 The board is a 15-seat structure (see `app.domain.board`) with two independent
 7-seat branches (left and right) under a shared Legend (seat 1). As soon as
 either side is full (and for auto-split, all 4 Sparks on that side are
-confirmed), that side splits into a new board at the next level without waiting
-for the other side: Guide -> Legend (seat 1), Builders -> Guides (seats 2-3),
-Sparks -> Builders (seats 4-7), with Spark seats 8-15 open. Once both sides
-have split, the old Legend steps down to Spark seat 8 on the newly created
-board and the original board is archived. At APEX, the final board, a full
-board is completed instead of split (brief §12).
+confirmed), that side splits into a new board at the **same level** without
+waiting for the other side: Guide -> Legend (seat 1), Builders -> Guides
+(seats 2-3), Sparks -> Builders (seats 4-7), with Spark seats 8-15 open.
+Advancing to the next level (e.g. GENESIS -> IGNITE) never happens through a
+split: once 4+ Sparks have gifted/confirmed a Legend, the Legend unlocks a
+**separate** next-level board via a compulsory upgrade invitation. Once both
+sides have split and no seats remain occupied, the original board is archived.
+At APEX, the final board, a full board is completed instead of split (brief §12).
 
 Gifts are tracked separately from progression (brief §7): a Spark records a
 gift to the Legend, the Legend confirms receipt, either party may dispute, and
@@ -357,17 +359,17 @@ def split_board(
     actor: uuid.UUID | None = None,
     branch: SplitBranch | None = None,
 ) -> tuple[CommunityGroup, ...]:
-    """Split one full side (or both sides) into successor board(s) at the next level.
+    """Split one full side (or both sides) into successor board(s) at the same level.
 
-    Per-branch progression:
+    Per-branch progression (same level, e.g. GENESIS -> GENESIS):
     - Left:  2 -> 1, 4 -> 2, 5 -> 3, 8 -> 4, 9 -> 5, 10 -> 6, 11 -> 7
     - Right: 3 -> 1, 6 -> 2, 7 -> 3, 12 -> 4, 13 -> 5, 14 -> 6, 15 -> 7
     - Spark seats 8-15 on each new board start open.
 
     Once both sides of the original board have split and no seats remain occupied
-    in the other branch, the old Legend (seat 1) steps down to Spark seat 8 on
-    the first newly created board (`created[0]`) and the original board is
-    archived. Otherwise the original board stays active with the Legend in place.
+    in the other branch, the original board is archived. Otherwise it stays
+    active with the Legend in place. Moving to the next level (e.g. IGNITE)
+    always goes through a separate board via `maybe_offer_legend_upgrade`.
 
     Returns the created successor board(s), in left-then-right order.
     """
@@ -381,11 +383,8 @@ def split_board(
 
     level = db.get(CommunityLevel, group.level_id)
     assert level is not None
-    levels = list(db.execute(select(CommunityLevel).order_by(CommunityLevel.sort_order)).scalars())
-    idx = next(i for i, lv in enumerate(levels) if lv.id == level.id)
-    if idx == len(levels) - 1:
+    if level.code == "APEX":
         raise ApiError(409, "Cannot split beyond the highest level.")
-    next_level = levels[idx + 1]
 
     positions = list(
         db.execute(
@@ -430,7 +429,7 @@ def split_board(
         successor = create_group(
             db,
             name=f"{level.display_name} {side.title()}",
-            level_code=next_level.code,
+            level_code=level.code,
             actor=actor,
             reason="board split",
         )
@@ -485,7 +484,7 @@ def split_board(
 
     for side, successor, moves in plans:
         for old_seat, new_seat, user_id in moves:
-            _assign(db, successor.id, user_id, new_seat, actor, level, next_level)
+            _assign(db, successor.id, user_id, new_seat, actor, level, level)
             notify(
                 db,
                 user_id,
@@ -494,15 +493,15 @@ def split_board(
                 old_board=group.name,
                 new_board=successor.name,
                 old_level=level.display_name,
-                new_level=next_level.display_name,
-                new_level_code=next_level.code,
+                new_level=level.display_name,
+                new_level_code=level.code,
                 old_role=ROLE_LABEL[seat(old_seat).role],
                 new_role=ROLE_LABEL[seat(new_seat).role],
                 branch=side,
             )
 
     # Once 4+ Sparks have gifted/confirmed (including on the first single-side
-    # split), unlock the next level for the Legend via a compulsory popup.
+    # split), unlock a separate next-level board for the Legend via a compulsory popup.
     if archive_board:
         group.status = "archived"
     db.flush()
@@ -510,7 +509,6 @@ def split_board(
         db,
         group.id,
         legend_user_id=board_legend_id,
-        target_group_id=created[0].id,
     )
 
     metadata: dict[str, object] = {
@@ -519,7 +517,7 @@ def split_board(
         "created_groups": [str(g.id) for g in created],
         "archived": archive_board,
         "old_level": level.code,
-        "new_level": next_level.code,
+        "new_level": level.code,
     }
     for side, successor, _moves in plans:
         metadata[f"{side}_group"] = str(successor.id)
@@ -779,6 +777,47 @@ def _confirmed_spark_count(db: Session, group: CommunityGroup, legend_user_id: u
     return max(spark_count, gift_count)
 
 
+def _is_empty_board(db: Session, group_id: uuid.UUID) -> bool:
+    occupied = db.execute(
+        select(func.count())
+        .select_from(GroupPosition)
+        .where(GroupPosition.group_id == group_id, GroupPosition.user_id.is_not(None))
+    ).scalar_one()
+    return occupied == 0
+
+
+def _create_separate_level_board(db: Session, next_level: CommunityLevel) -> CommunityGroup:
+    existing_count = db.execute(
+        select(func.count())
+        .select_from(CommunityGroup)
+        .where(CommunityGroup.level_id == next_level.id)
+    ).scalar_one()
+    group = create_group(
+        db,
+        name=f"{next_level.display_name} Board {existing_count + 1}",
+        level_code=next_level.code,
+        actor=None,
+        reason=f"Auto-created separate {next_level.display_name} board for upgrading Legend",
+    )
+    db.flush()
+    return group
+
+
+def _pick_upgrade_seat(db: Session, group: CommunityGroup) -> tuple[int, bool] | None:
+    """Choose a seat on a separate next-level board.
+
+    Returns ``(seat_index, is_founding_legend)`` or ``None`` if full.
+    """
+    if _is_empty_board(db, group.id):
+        return (1, True)
+    join_seat = open_join_seat(
+        db, group.id, branch="left", exclude_branches=_closed_branches(group)
+    )
+    if join_seat is not None:
+        return (join_seat, False)
+    return None
+
+
 def maybe_offer_legend_upgrade(
     db: Session,
     group_id: uuid.UUID,
@@ -786,11 +825,11 @@ def maybe_offer_legend_upgrade(
     legend_user_id: uuid.UUID | None = None,
     target_group_id: uuid.UUID | None = None,
 ) -> BoardUpgradeOffer | None:
-    """Unlock the next level for a Legend once at least 4 Sparks are confirmed.
+    """Unlock a separate next-level board for a Legend once 4+ Sparks are confirmed.
 
     The Legend stays active on their current board until all 8 Sparks complete
     and both sides split; joining the next level happens via a compulsory popup
-    on their account.
+    on their account and never targets a same-level split child board.
     """
     group = db.get(CommunityGroup, group_id)
     if group is None:
@@ -841,10 +880,10 @@ def maybe_offer_legend_upgrade(
         cand = db.get(CommunityGroup, target_group_id)
         if (
             cand is not None
+            and cand.id != group.id
             and cand.status == "active"
             and cand.level_id == next_level.id
-            and open_join_seat(db, cand.id, branch="left", exclude_branches=_closed_branches(cand))
-            is not None
+            and _pick_upgrade_seat(db, cand) is not None
         ):
             target = cand
 
@@ -862,10 +901,14 @@ def maybe_offer_legend_upgrade(
         with_legend: list[CommunityGroup] = []
         without_legend: list[CommunityGroup] = []
         for cand in candidates:
-            if (
-                open_join_seat(db, cand.id, branch="left", exclude_branches=_closed_branches(cand))
-                is None
-            ):
+            already_here = db.execute(
+                select(GroupPosition.id).where(
+                    GroupPosition.group_id == cand.id, GroupPosition.user_id == legend_id
+                )
+            ).first()
+            if already_here is not None:
+                continue
+            if _pick_upgrade_seat(db, cand) is None:
                 continue
             leg = _legend_of(db, cand.id)
             if leg is not None and leg.user_id is not None and leg.user_id != legend_id:
@@ -878,7 +921,7 @@ def maybe_offer_legend_upgrade(
             target = without_legend[0]
 
     if target is None:
-        return None
+        target = _create_separate_level_board(db, next_level)
 
     offer = BoardUpgradeOffer(
         user_id=legend_id,
@@ -970,18 +1013,22 @@ def decide_upgrade_offer(
 
     seated_group: CommunityGroup | None = None
     seat_index: int | None = None
+    is_founding = False
     target = db.get(CommunityGroup, offer.target_group_id)
-    if target is not None and target.status == "active":
+    if (
+        target is not None
+        and target.status == "active"
+        and target.level_id == offer.target_level_id
+    ):
         already_here = db.execute(
             select(GroupPosition.id).where(
                 GroupPosition.group_id == target.id, GroupPosition.user_id == actor
             )
         ).first()
         if already_here is None:
-            seat_index = open_join_seat(
-                db, target.id, branch="left", exclude_branches=_closed_branches(target)
-            )
-            if seat_index is not None:
+            picked = _pick_upgrade_seat(db, target)
+            if picked is not None:
+                seat_index, is_founding = picked
                 seated_group = target
 
     if seated_group is None or seat_index is None:
@@ -996,6 +1043,8 @@ def decide_upgrade_offer(
                 .order_by(CommunityGroup.created_at)
             ).scalars()
         )
+        with_legend: list[tuple[CommunityGroup, int, bool]] = []
+        without_legend: list[tuple[CommunityGroup, int, bool]] = []
         for candidate in others:
             already_here = db.execute(
                 select(GroupPosition.id).where(
@@ -1004,21 +1053,28 @@ def decide_upgrade_offer(
             ).first()
             if already_here is not None:
                 continue
-            candidate_seat = open_join_seat(
-                db, candidate.id, branch="left", exclude_branches=_closed_branches(candidate)
-            )
-            if candidate_seat is not None:
-                seated_group = candidate
-                seat_index = candidate_seat
-                break
-
-    if seated_group is None or seat_index is None:
-        raise ApiError(409, "That upgraded board is full right now — please contact support.")
+            picked = _pick_upgrade_seat(db, candidate)
+            if picked is None:
+                continue
+            leg = _legend_of(db, candidate.id)
+            if leg is not None and leg.user_id is not None and leg.user_id != actor:
+                with_legend.append((candidate, picked[0], picked[1]))
+            else:
+                without_legend.append((candidate, picked[0], picked[1]))
+        chosen = with_legend[0] if with_legend else (without_legend[0] if without_legend else None)
+        if chosen is not None:
+            seated_group, seat_index, is_founding = chosen
 
     from_group = db.get(CommunityGroup, offer.from_group_id)
     old_level = db.get(CommunityLevel, from_group.level_id) if from_group is not None else None
     new_level = db.get(CommunityLevel, offer.target_level_id)
     assert new_level is not None
+
+    if seated_group is None or seat_index is None:
+        seated_group = _create_separate_level_board(db, new_level)
+        seat_index = 1
+        is_founding = True
+
     position = db.execute(
         select(GroupPosition).where(
             GroupPosition.group_id == seated_group.id,
@@ -1026,7 +1082,7 @@ def decide_upgrade_offer(
         )
     ).scalar_one()
     position.user_id = actor
-    position.status = "pending"
+    position.status = "confirmed" if is_founding else "pending"
     position.assigned_at = now()
     _bump_user_level(
         db,
@@ -1050,7 +1106,8 @@ def decide_upgrade_offer(
     # Joining is gifting: automatically record the gift to the new board's Legend.
     target_legend = _legend_of(db, seated_group.id)
     if (
-        seat(seat_index).role == "spark"
+        not is_founding
+        and seat(seat_index).role == "spark"
         and target_legend is not None
         and target_legend.user_id is not None
         and target_legend.user_id != actor
@@ -1106,12 +1163,17 @@ def _assign(
     ).scalar_one()
     position.user_id = user_id
     position.status = "confirmed"
+    split_reason = (
+        f"Board split ({new_level.display_name})"
+        if old_level.id == new_level.id
+        else f"Board split: {old_level.display_name} -> {new_level.display_name}"
+    )
     _bump_user_level(
         db,
         user_id,
         new_level,
         actor=actor,
-        reason=f"Board split: {old_level.display_name} -> {new_level.display_name}",
+        reason=split_reason,
     )
 
     db.add(
@@ -1121,6 +1183,6 @@ def _assign(
             old_status=old_level.code,
             new_status=new_level.code,
             actor_user_id=actor,
-            reason=f"Board split: {old_level.display_name} -> {new_level.display_name}",
+            reason=split_reason,
         )
     )

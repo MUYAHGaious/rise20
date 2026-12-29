@@ -95,7 +95,11 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
   }
 
   return (
-    <section aria-labelledby={headingId} className="grid gap-5 lg:gap-6">
+    <section
+      aria-labelledby={headingId}
+      data-level={board.group.level.code}
+      className="grid gap-5 lg:gap-6"
+    >
       {/* Summary header */}
       <div className="board-chrome relative">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -107,7 +111,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
             <h2 id={headingId} className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
               {board.group.name}
             </h2>
-            <p className="mt-2 inline-flex items-center gap-2 rounded-full py-1 pr-3 pl-1.5 text-sm font-medium ring-1 ring-line">
+            <p className="board-level-pill mt-2 inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-sm font-semibold">
               <Emblem name={LEVEL_EMBLEM[board.group.level.code] ?? "star"} size={26} />
               {board.group.level.display_name} level
             </p>
@@ -147,7 +151,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
 
       {/* The wheel: Legend in the middle, one branch on each side. Always landscape;
           on a portrait phone the stage is turned sideways by CSS (.board-stage). */}
-      <div className={`board-stage min-w-0 pt-6 ${PANEL}`}>
+      <div className="board-stage board-level-surface min-w-0 rounded-2xl border p-4 sm:p-6">
         <div role="status" className={announcement ? "toast-in mx-auto mb-3 flex w-fit items-center gap-3 rounded-full bg-navy py-1.5 pr-5 pl-2 text-sm font-medium text-white" : "sr-only"}>
           {announcement ? <LottiePlayer name="medal" className="size-10 shrink-0" /> : null}
           {announcement ?? ""}
