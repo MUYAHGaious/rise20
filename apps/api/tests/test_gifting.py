@@ -829,3 +829,90 @@ def test_legend_confirming_final_spark_returns_new_board_after_archive(
         cg = s.get(CommunityGroup, group)
         assert cg is not None
         assert cg.status == "archived"
+
+
+def test_filling_last_builder_on_already_confirmed_side_auto_splits(api: Api, db: Session) -> None:
+    emails = _register_many(api, db, 14)  # legend + 6 left (seat 5 open) + 7 right
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        # seat 5 left open — the newcomer fills it via auto_seat
+        8: emails[3],
+        9: emails[4],
+        10: emails[5],
+        11: emails[6],
+        3: emails[7],
+        6: emails[8],
+        7: emails[9],
+        12: emails[10],
+        13: emails[11],
+        14: emails[12],
+        15: emails[13],
+    }
+    group = make_board(db, seat_map)
+    # Mark Left Sparks confirmed directly (Right stays pending so Right does NOT split).
+    db.execute(
+        update(GroupPosition)
+        .where(GroupPosition.group_id == group, GroupPosition.seat_index.in_((8, 9, 10, 11)))
+        .values(status="confirmed")
+    )
+    db.commit()
+    before = _group_ids(db)
+
+    from sqlalchemy import text
+
+    db.execute(text("DELETE FROM rate_limit"))
+    db.commit()
+    left_guide_id = user_id(db, seat_map[2])
+    register_and_verify(api, invitation_token=new_invitation(api, inviter=left_guide_id))
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "active"
+        assert cg.left_split_at is not None
+        assert cg.right_split_at is None
+        created = _new_groups(s, before)
+        assert len(created) == 1
+        assert created[0].name == "GENESIS Left"
+
+
+def test_sweep_ready_boards_splits_any_ready_active_board(api: Api, db: Session) -> None:
+    from app.modules.board.gifting import sweep_ready_boards
+
+    emails = _register_many(api, db, 10)  # legend + 7 left + 2 right
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        5: emails[3],
+        8: emails[4],
+        9: emails[5],
+        10: emails[6],
+        11: emails[7],
+        3: emails[8],
+        6: emails[9],
+    }
+    group = make_board(db, seat_map)
+    # Simulate a pre-existing ready side (bypassing routes).
+    db.execute(
+        update(GroupPosition)
+        .where(GroupPosition.group_id == group, GroupPosition.seat_index.in_((8, 9, 10, 11)))
+        .values(status="confirmed")
+    )
+    db.commit()
+    before = _group_ids(db)
+
+    assert sweep_ready_boards(db) == 1
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "active"
+        assert cg.left_split_at is not None
+        created = _new_groups(s, before)
+        assert len(created) == 1
+        assert created[0].name == "GENESIS Left"
+
+    # Calling again is a no-op.
+    assert sweep_ready_boards(db) == 0

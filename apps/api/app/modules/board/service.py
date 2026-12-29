@@ -503,4 +503,8 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
         approver=None,
         reason="automatic placement on confirmation",
     )
+    from app.modules.board.gifting import maybe_auto_split
+
+    db.flush()
+    maybe_auto_split(db, group_id, actor=actor)
     return True

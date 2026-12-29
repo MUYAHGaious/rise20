@@ -23,6 +23,7 @@ from app.config import get_settings
 from app.db.models import ChatChannel, Notification
 from app.db.session import get_engine
 from app.mail.sender import get_mailer
+from app.modules.board.gifting import sweep_ready_boards
 from app.modules.board.service import seat_of
 from app.modules.notifications.service import process_email_queue
 from app.security.sessions import Member, resolve
@@ -103,6 +104,11 @@ async def _email_loop() -> None:
                 await run_in_threadpool(process_email_queue, db, get_mailer())
         except Exception:
             log.exception("email queue run failed")
+        try:
+            with _sessions()() as db:
+                await run_in_threadpool(sweep_ready_boards, db)
+        except Exception:
+            log.exception("board auto-split sweep failed")
         await asyncio.sleep(10)
 
 

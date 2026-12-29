@@ -331,7 +331,7 @@ def split_board(
     db: Session,
     group_id: uuid.UUID,
     *,
-    actor: uuid.UUID,
+    actor: uuid.UUID | None = None,
     branch: SplitBranch | None = None,
 ) -> tuple[CommunityGroup, ...]:
     """Split one full side (or both sides) into successor board(s) at the next level.
@@ -480,7 +480,9 @@ def split_board(
     return tuple(created)
 
 
-def complete_board(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID) -> CommunityGroup:
+def complete_board(
+    db: Session, group_id: uuid.UUID, *, actor: uuid.UUID | None = None
+) -> CommunityGroup:
     """Complete a full APEX board (brief §12).
 
     The board is marked completed and its members are notified. No new board is
@@ -514,7 +516,7 @@ def complete_board(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID) -> Com
     return group
 
 
-def maybe_auto_split(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID) -> bool:
+def maybe_auto_split(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID | None = None) -> bool:
     """Split either side (or complete at APEX) as soon as it is ready.
 
     For non-APEX boards, a side is ready when all 7 seats in that branch are
@@ -578,12 +580,30 @@ def maybe_auto_split(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID) -> b
     return True
 
 
+def sweep_ready_boards(db: Session) -> int:
+    """Split (or complete) any active board that already has a ready side.
+
+    Runs on server startup and periodically in the background loop as a safety
+    net so no ready board ever waits for a manual split.
+    """
+    group_ids = list(
+        db.execute(select(CommunityGroup.id).where(CommunityGroup.status == "active")).scalars()
+    )
+    splits = 0
+    for gid in group_ids:
+        if maybe_auto_split(db, gid, actor=None):
+            splits += 1
+    if splits:
+        db.commit()
+    return splits
+
+
 def _assign(
     db: Session,
     group_id: uuid.UUID,
     user_id: uuid.UUID,
     seat_index: int,
-    actor: uuid.UUID,
+    actor: uuid.UUID | None,
     old_level: CommunityLevel,
     new_level: CommunityLevel,
 ) -> None:

@@ -38,6 +38,7 @@ from app.domain.board import seat
 from app.domain.initials import initials
 from app.errors import ApiError
 from app.modules.auth.router import confirm_account
+from app.modules.board.gifting import maybe_auto_split
 from app.modules.board.service import apply_assignment, create_group, seat_of
 from app.modules.common import decode_cursor, encode_cursor, group_ref, member_ref, users_by_id
 from app.modules.community.router import invitation_status
@@ -532,6 +533,9 @@ def update_group(
             reason=body.reason,
             metadata=changes,
         )
+        if g.status == "active":
+            db.flush()
+            maybe_auto_split(db, g.id, actor=current.user.id)
         db.commit()
     return _group_detail(db, g)
 
@@ -748,6 +752,9 @@ def decide_proposal(
             approver=current.user.id,
             reason=p.reason,
         )
+        if p.user_id is not None:
+            db.flush()
+            maybe_auto_split(db, p.group_id, actor=current.user.id)
     db.commit()
     return _proposal_out(db, p)
 
