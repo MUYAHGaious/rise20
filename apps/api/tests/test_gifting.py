@@ -1958,11 +1958,11 @@ def test_admin_can_edit_credentials_only_for_admin_created_accounts(api: Api, db
 
     # Old password fails; new email + new password signs in cleanly.
     old_login = api.client.post(
-        "/api/v1/auth/login", json={"email": orig_email, "password": orig_pass}
+        "/api/v1/auth/login", json={"identifier": orig_email, "password": orig_pass}
     )
     assert old_login.status_code == 401
     new_login = api.client.post(
-        "/api/v1/auth/login", json={"email": fixed_email, "password": fixed_pass}
+        "/api/v1/auth/login", json={"identifier": fixed_email, "password": fixed_pass}
     )
     assert new_login.status_code == 200, new_login.text
 
