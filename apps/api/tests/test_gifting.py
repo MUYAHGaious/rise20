@@ -1726,3 +1726,131 @@ def test_staff_can_confirm_remaining_sparks_when_legend_is_system_owned(
         assert cg.status == "archived"
         assert cg.left_split_at is not None
         assert cg.right_split_at is not None
+
+
+def test_admin_creates_account_and_replaces_ignite_legend_moving_pioneer_to_spark(
+    api: Api, db: Session
+) -> None:
+    from app.db.models import Gift, Notification
+
+    admin = register_and_verify(api)
+    rooney = register_and_verify(api)
+    rooney_id = user_id(db, rooney["email"])
+    db.execute(update(User).where(User.email == admin["email"]).values(role="administrator"))
+    db.commit()
+    ignite_id = make_board(db, {1: rooney["email"]}, level_code="IGNITE")
+
+    sign_in(api, admin)
+    suffix = uuid.uuid4().hex[:6]
+    house_email = f"house-{suffix}@example.test"
+    house_pass = "StrongHousePass!2026"
+    created = api.client.post(
+        "/api/v1/admin/members",
+        json={
+            "display_name": "RISE 20 House Legend",
+            "username": f"house{suffix}",
+            "email": house_email,
+            "password": house_pass,
+            "country": "CM",
+            "phone": "+237 677 00 11 22",
+            "legend_group_id": str(ignite_id),
+            "displace_existing_legend": True,
+            "reason": "Seed founding house Legend on IGNITE Board 1",
+        },
+    )
+    assert created.status_code == 201, created.text
+    house_id = uuid.UUID(created.json()["id"])
+    assert created.json()["account_status"] == "active"
+    assert created.json()["email_verified"] is True
+    assert created.json()["level"]["code"] == "IGNITE"
+
+    # Seat 1 is now the new House Legend (confirmed); Rooney moved to Spark seat 8 (pending).
+    assert seat_user(db, ignite_id, 1) == house_id
+    assert seat_status(db, ignite_id, 1) == "confirmed"
+    assert seat_user(db, ignite_id, 8) == rooney_id
+    assert seat_status(db, ignite_id, 8) == "pending"
+
+    # Pending gift Rooney -> House Legend exists and House Legend got an unread notification.
+    with Session(api.engine) as s:
+        gift = s.execute(
+            select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == rooney_id)
+        ).scalar_one()
+        assert gift.recipient_user_id == house_id
+        assert gift.status == "pending"
+        notes = list(
+            s.execute(
+                select(Notification).where(
+                    Notification.user_id == house_id,
+                    Notification.event_type == "gift.pending",
+                    Notification.read_at.is_(None),
+                )
+            ).scalars()
+        )
+        assert len(notes) == 1
+
+    # House Legend can sign in and confirm Rooney's gift -> Rooney slides to Left Guide seat 2!
+    sign_in(api, {"email": house_email, "password": house_pass})
+    res = api.client.post(f"/api/v1/gifts/{gift.id}/confirm")
+    assert res.status_code == 200, res.text
+    assert seat_user(db, ignite_id, 2) == rooney_id
+    assert seat_status(db, ignite_id, 2) == "confirmed"
+    assert seat_user(db, ignite_id, 8) is None
+
+
+def test_admin_seats_existing_member_as_legend_and_non_admin_is_refused(
+    api: Api, db: Session
+) -> None:
+    from app.db.models import Gift
+
+    member = register_and_verify(api)
+    moderator = register_and_verify(api)
+    admin = register_and_verify(api)
+    pioneer = register_and_verify(api)
+    replacement = register_and_verify(api)
+    make_moderator(api, db, moderator["email"])
+    db.execute(update(User).where(User.email == admin["email"]).values(role="administrator"))
+    db.commit()
+
+    pioneer_id = user_id(db, pioneer["email"])
+    replacement_id = user_id(db, replacement["email"])
+    ignite_id = make_board(db, {1: pioneer["email"]}, level_code="IGNITE")
+
+    payload = {
+        "display_name": "Blocked",
+        "username": f"blk{uuid.uuid4().hex[:6]}",
+        "email": f"blk-{uuid.uuid4().hex[:6]}@example.test",
+        "password": "StrongHousePass!2026",
+        "reason": "Should be refused",
+    }
+    for caller in (member, moderator):
+        sign_in(api, caller)
+        assert api.client.post("/api/v1/admin/members", json=payload).status_code == 403
+        assert (
+            api.client.post(
+                f"/api/v1/admin/groups/{ignite_id}/legend",
+                json={"member_id": str(replacement_id), "reason": "Should be refused"},
+            ).status_code
+            == 403
+        )
+
+    sign_in(api, admin)
+    res = api.client.post(
+        f"/api/v1/admin/groups/{ignite_id}/legend",
+        json={
+            "member_id": str(replacement_id),
+            "displace_existing_legend": True,
+            "reason": "Assign founding Legend",
+        },
+    )
+    assert res.status_code == 200, res.text
+    assert seat_user(db, ignite_id, 1) == replacement_id
+    assert seat_status(db, ignite_id, 1) == "confirmed"
+    assert seat_user(db, ignite_id, 8) == pioneer_id
+    assert seat_status(db, ignite_id, 8) == "pending"
+
+    with Session(api.engine) as s:
+        gift = s.execute(
+            select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == pioneer_id)
+        ).scalar_one()
+        assert gift.recipient_user_id == replacement_id
+        assert gift.status == "pending"

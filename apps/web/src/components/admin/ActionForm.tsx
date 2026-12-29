@@ -6,7 +6,7 @@ import { callApi } from "@/lib/api/client";
 import { inputClass } from "@/components/ui/layout";
 
 export type FieldSpec =
-  | { name: string; label: string; type: "text" | "textarea" | "number" | "datetime-local"; required?: boolean; defaultValue?: string; placeholder?: string; hint?: string }
+  | { name: string; label: string; type: "text" | "email" | "password" | "textarea" | "number" | "datetime-local"; required?: boolean; defaultValue?: string; placeholder?: string; hint?: string }
   | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; required?: boolean; defaultValue?: string; hint?: string }
   | { name: string; label: string; type: "checkbox"; defaultValue?: boolean; hint?: string };
 

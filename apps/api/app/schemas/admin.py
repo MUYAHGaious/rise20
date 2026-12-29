@@ -24,13 +24,18 @@ from app.domain.vocab import (
 )
 from app.schemas.board import ReviewType
 from app.schemas.common import (
+    CountryCode,
+    DisplayName,
+    Email,
     GroupRef,
     Initials,
     LevelRef,
     MemberRef,
+    Password,
     Reason,
     RequestModel,
     ResponseModel,
+    Username,
 )
 
 # ---------------------------------------------------------------- overview
@@ -125,6 +130,26 @@ class MemberLevelChange(RequestModel):
 
 class MemberRoleChange(RequestModel):
     role: StaffRole
+    reason: Reason
+
+
+class AdminMemberCreate(RequestModel):
+    display_name: DisplayName
+    username: Username
+    email: Email
+    password: Password
+    country: CountryCode = "CM"
+    phone: str | None = Field(default=None, max_length=40)
+    whatsapp: str | None = Field(default=None, max_length=40)
+    level_code: str | None = Field(default=None, max_length=20)
+    legend_group_id: uuid.UUID | None = None
+    displace_existing_legend: bool = True
+    reason: Reason
+
+
+class GroupLegendAssign(RequestModel):
+    member_id: uuid.UUID
+    displace_existing_legend: bool = True
     reason: Reason
 
 

@@ -2740,6 +2740,48 @@ paths:
           content:
             application/json:
               schema: *id001
+    post:
+      operationId: adminCreateMember
+      tags:
+      - admin
+      summary: Create a verified member account
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminMemberCreate'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id013
+                $ref: '#/components/schemas/AdminMemberDetail'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
   /api/v1/admin/members/{member_id}:
     get:
       operationId: adminGetMember
@@ -2762,8 +2804,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: &id013
-                $ref: '#/components/schemas/AdminMemberDetail'
+              schema: *id013
         '401':
           description: Not signed in
           content:
@@ -3152,6 +3193,55 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GroupUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id015
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/admin/groups/{group_id}/legend:
+    post:
+      operationId: adminSeatLegend
+      tags:
+      - admin
+      summary: Seat or replace a board's Legend
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupLegendAssign'
       responses:
         '200':
           description: Success
@@ -4729,6 +4819,79 @@ components:
       - expires_at
       title: AdminInvitationRow
       type: object
+    AdminMemberCreate:
+      additionalProperties: false
+      properties:
+        display_name:
+          maxLength: 60
+          minLength: 1
+          pattern: ^[^\x00-\x1f\x7f<>]+$
+          title: Display Name
+          type: string
+        username:
+          pattern: ^[A-Za-z0-9_]{3,30}$
+          title: Username
+          type: string
+        email:
+          maxLength: 254
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+          type: string
+        password:
+          maxLength: 128
+          minLength: 12
+          title: Password
+          type: string
+        country:
+          default: CM
+          pattern: ^[A-Z]{2}$
+          title: Country
+          type: string
+        phone:
+          anyOf:
+          - maxLength: 40
+            type: string
+          - type: 'null'
+          default: null
+          title: Phone
+        whatsapp:
+          anyOf:
+          - maxLength: 40
+            type: string
+          - type: 'null'
+          default: null
+          title: Whatsapp
+        level_code:
+          anyOf:
+          - maxLength: 20
+            type: string
+          - type: 'null'
+          default: null
+          title: Level Code
+        legend_group_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Legend Group Id
+        displace_existing_legend:
+          default: true
+          title: Displace Existing Legend
+          type: boolean
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - display_name
+      - username
+      - email
+      - password
+      - reason
+      title: AdminMemberCreate
+      type: object
     AdminMemberDetail:
       properties:
         id:
@@ -6071,6 +6234,27 @@ components:
       - level_code
       - reason
       title: GroupCreate
+      type: object
+    GroupLegendAssign:
+      additionalProperties: false
+      properties:
+        member_id:
+          format: uuid
+          title: Member Id
+          type: string
+        displace_existing_legend:
+          default: true
+          title: Displace Existing Legend
+          type: boolean
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - member_id
+      - reason
+      title: GroupLegendAssign
       type: object
     GroupMember:
       properties:

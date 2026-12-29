@@ -1383,7 +1383,11 @@ export interface paths {
          */
         get: operations["adminListMembers"];
         put?: never;
-        post?: never;
+        /**
+         * Create a verified member account
+         * @description **Access:** Administrators.
+         */
+        post: operations["adminCreateMember"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1556,6 +1560,26 @@ export interface paths {
          * @description **Access:** Administrators.
          */
         patch: operations["adminUpdateGroup"];
+        trace?: never;
+    };
+    "/api/v1/admin/groups/{group_id}/legend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seat or replace a board's Legend
+         * @description **Access:** Administrators.
+         */
+        post: operations["adminSeatLegend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/groups/{group_id}/reviewers": {
@@ -2239,6 +2263,49 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /** AdminMemberCreate */
+        AdminMemberCreate: {
+            /** Display Name */
+            display_name: string;
+            /** Username */
+            username: string;
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+            /**
+             * Country
+             * @default CM
+             */
+            country?: string;
+            /**
+             * Phone
+             * @default null
+             */
+            phone?: string | null;
+            /**
+             * Whatsapp
+             * @default null
+             */
+            whatsapp?: string | null;
+            /**
+             * Level Code
+             * @default null
+             */
+            level_code?: string | null;
+            /**
+             * Legend Group Id
+             * @default null
+             */
+            legend_group_id?: string | null;
+            /**
+             * Displace Existing Legend
+             * @default true
+             */
+            displace_existing_legend?: boolean;
+            /** Reason */
+            reason: string;
         };
         /** AdminMemberDetail */
         AdminMemberDetail: {
@@ -2938,6 +3005,21 @@ export interface components {
             name: string;
             /** Level Code */
             level_code: string;
+            /** Reason */
+            reason: string;
+        };
+        /** GroupLegendAssign */
+        GroupLegendAssign: {
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Displace Existing Legend
+             * @default true
+             */
+            displace_existing_legend?: boolean;
             /** Reason */
             reason: string;
         };
@@ -7367,6 +7449,66 @@ export interface operations {
             };
         };
     };
+    adminCreateMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminMemberCreate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMemberDetail"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Signed in, but not allowed to do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body or parameters are invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     adminGetMember: {
         parameters: {
             query?: never;
@@ -7885,6 +8027,68 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupDetail"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Signed in, but not allowed to do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body or parameters are invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    adminSeatLegend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupLegendAssign"];
             };
         };
         responses: {

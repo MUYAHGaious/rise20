@@ -20,7 +20,10 @@ export default async function AdminBoardPage(props: PageProps<"/admin/boards/[id
   ]);
   if (!g) notFound();
   const seats = positions?.items ?? [];
+  const seat1 = seats.find((s) => s.index === 1) ?? null;
+  const currentLegend = seat1?.occupant ?? null;
   const unseated = (members?.items ?? []).filter((m) => !m.group);
+  const notOnThisBoard = (members?.items ?? []).filter((m) => m.group?.id !== g.id);
   const open = seats.filter((s) => !s.occupant);
   const taken = seats.filter((s) => s.occupant);
   return (
@@ -30,6 +33,59 @@ export default async function AdminBoardPage(props: PageProps<"/admin/boards/[id
       </Link>
       <AdminHeader title={g.name} intro={`${g.level.display_name} level · ${g.seats_filled} of 15 seats filled`} action={<Pill tone={g.status === "active" ? "good" : "warn"}>{g.status}</Pill>} />
       <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Seat or replace Legend (Seat 1)" className="lg:col-span-2">
+          <p className="mb-4 text-sm text-muted">
+            {currentLegend ? (
+              <>
+                Seat 1 is currently held by <span className="font-semibold text-fg">{currentLegend.display_name}</span>. Seating a new Legend will move{" "}
+                <span className="font-semibold text-fg">{currentLegend.display_name}</span> to an open Spark seat and send their gift to the new Legend.
+              </>
+            ) : (
+              "Seat 1 is open. Create a verified account or choose an existing member to sit as confirmed Legend on this board."
+            )}
+          </p>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <ActionForm
+              title="Create new account & seat as Legend"
+              path="/api/v1/admin/members"
+              extra={{ legend_group_id: g.id, displace_existing_legend: true }}
+              fields={[
+                { name: "display_name", label: "Display name", type: "text", required: true, placeholder: "e.g. RISE 20 Founder" },
+                { name: "username", label: "Username", type: "text", required: true, placeholder: "e.g. rise20ignite" },
+                { name: "email", label: "Email", type: "email", required: true, placeholder: "founder@example.com" },
+                { name: "password", label: "Password", type: "password", required: true, hint: "At least 12 characters." },
+                { name: "country", label: "Country code", type: "text", defaultValue: "CM", required: true, hint: "2-letter code, e.g. CM" },
+                { name: "phone", label: "Phone (optional)", type: "text", placeholder: "+237 6XX XX XX XX" },
+                { name: "whatsapp", label: "WhatsApp (optional)", type: "text", placeholder: "+237 6XX XX XX XX" },
+                REASON,
+              ]}
+              submitLabel={currentLegend ? "Create & replace Legend" : "Create & seat Legend"}
+              done={currentLegend ? `New Legend created and seated. ${currentLegend.display_name} moved to a Spark seat with a pending gift.` : "New Legend created and seated at Seat 1."}
+            />
+            {notOnThisBoard.length > 0 ? (
+              <div className="border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+                <ActionForm
+                  title="Seat an existing member as Legend"
+                  path={`/api/v1/admin/groups/${g.id}/legend`}
+                  extra={{ displace_existing_legend: true }}
+                  fields={[
+                    {
+                      name: "member_id",
+                      label: "Member",
+                      type: "select",
+                      options: notOnThisBoard.map((m) => ({ value: m.id, label: `${m.display_name} (@${m.username})` })),
+                    },
+                    REASON,
+                  ]}
+                  submitLabel={currentLegend ? "Replace Legend" : "Seat Legend"}
+                  tone="quiet"
+                  done={currentLegend ? `Legend replaced. ${currentLegend.display_name} moved to a Spark seat with a pending gift.` : "Legend seated at Seat 1."}
+                />
+              </div>
+            ) : null}
+          </div>
+        </Panel>
+
         <Panel title="Seats" className="lg:col-span-2">
           <Table label="Seats" head={["Seat", "Role", "Member", "Review"]}>
             {seats.map((s) => (

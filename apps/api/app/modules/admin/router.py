@@ -38,7 +38,7 @@ from app.domain.board import seat
 from app.domain.initials import initials
 from app.errors import ApiError
 from app.modules.auth.router import confirm_account
-from app.modules.board.gifting import maybe_auto_split
+from app.modules.board.gifting import maybe_auto_split, seat_board_legend
 from app.modules.board.service import apply_assignment, create_group, seat_of, seats_of
 from app.modules.common import decode_cursor, encode_cursor, group_ref, member_ref, users_by_id
 from app.modules.community.router import invitation_status
@@ -47,6 +47,9 @@ from app.modules.profile.views import level_ref
 from app.schemas import admin as a
 from app.schemas.board import ReviewType as ReviewTypeOut
 from app.schemas.common import CursorQuery, MemberRef
+from app.security.crypto import encrypt, lookup_hash
+from app.security.passwords import hash_password, password_problem
+from app.security.phones import normalise_phone
 from app.security.sessions import Admin, Db, Staff, SuperAdmin, now, revoke_all
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -243,6 +246,129 @@ def list_members(
         items=[_member_row(db, u) for u in rows],
         next_cursor=encode_cursor(rows[-1].created_at, rows[-1].id) if more and rows else None,
     )
+
+
+@router.post(
+    "/members",
+    status_code=201,
+    response_model=a.AdminMemberDetail,
+    operation_id="adminCreateMember",
+)
+def create_member(body: a.AdminMemberCreate, current: Admin, db: Db) -> a.AdminMemberDetail:
+    """Create a verified active member account manually (e.g. a house/founder Legend)."""
+    fields: dict[str, str] = {}
+    problem = password_problem(body.password, username=body.username, email=str(body.email))
+    if problem:
+        fields["password"] = problem
+
+    email_str = str(body.email).strip().lower()
+    if (
+        db.execute(select(User.id).where(func.lower(User.email) == email_str)).scalar_one_or_none()
+        is not None
+    ):
+        fields["email"] = "An account already uses that email address."
+    if (
+        db.execute(
+            select(User.id).where(func.lower(User.username) == body.username.lower())
+        ).scalar_one_or_none()
+        is not None
+    ):
+        fields["username"] = "That username is taken. Try another."
+
+    phone_e164: str | None = None
+    if body.phone and body.phone.strip():
+        phone_e164 = normalise_phone(body.phone.strip(), body.country)
+        if phone_e164 is None:
+            fields["phone"] = "Enter a valid phone number, like +237 6XX XX XX XX."
+        else:
+            existing_phone = db.execute(
+                select(UserContact.user_id).where(
+                    UserContact.phone_lookup == lookup_hash(phone_e164, "phone")
+                )
+            ).scalar_one_or_none()
+            if existing_phone is not None:
+                fields["phone"] = "This phone number is already used by another account."
+
+    wa_e164: str | None = None
+    if body.whatsapp and body.whatsapp.strip():
+        wa_e164 = normalise_phone(body.whatsapp.strip(), body.country)
+        if wa_e164 is None:
+            fields["whatsapp"] = "Enter a valid WhatsApp number, like +237 6XX XX XX XX."
+
+    target_group: CommunityGroup | None = None
+    if body.legend_group_id is not None:
+        target_group = db.get(CommunityGroup, body.legend_group_id)
+        if target_group is None:
+            fields["legend_group_id"] = "That board wasn't found."
+        elif target_group.status != "active":
+            fields["legend_group_id"] = "Choose an active board."
+
+    level: CommunityLevel | None = None
+    if target_group is not None:
+        level = db.get(CommunityLevel, target_group.level_id)
+    elif body.level_code:
+        level = db.execute(
+            select(CommunityLevel).where(
+                CommunityLevel.code == body.level_code, CommunityLevel.active
+            )
+        ).scalar_one_or_none()
+        if level is None:
+            fields["level_code"] = "Unknown level."
+    else:
+        level = db.execute(
+            select(CommunityLevel).where(CommunityLevel.code == "GENESIS")
+        ).scalar_one_or_none()
+
+    if fields:
+        raise ApiError(422, "Some fields need attention.", fields=fields)
+
+    user = User(
+        username=body.username,
+        display_name=body.display_name.strip(),
+        email=email_str,
+        country=body.country,
+        password_hash=hash_password(body.password),
+        account_status="active",
+        email_verified_at=now(),
+        current_level_id=level.id if level is not None else None,
+    )
+    db.add(user)
+    db.flush()
+    db.add(ProfilePrivacy(user_id=user.id))
+    if phone_e164 is not None or wa_e164 is not None:
+        db.add(
+            UserContact(
+                user_id=user.id,
+                phone_ciphertext=encrypt(phone_e164) if phone_e164 is not None else None,
+                phone_lookup=lookup_hash(phone_e164, "phone") if phone_e164 is not None else None,
+                whatsapp_ciphertext=encrypt(wa_e164) if wa_e164 is not None else None,
+            )
+        )
+    audit.record(
+        db,
+        actor=current.user.id,
+        action="member.create",
+        target_type="user",
+        target_id=user.id,
+        reason=body.reason,
+        metadata={
+            "email": email_str,
+            "legend_group": str(body.legend_group_id) if body.legend_group_id else None,
+        },
+    )
+    db.flush()
+
+    if target_group is not None:
+        seat_board_legend(
+            db,
+            group_id=target_group.id,
+            member_id=user.id,
+            displace_existing_legend=body.displace_existing_legend,
+            actor=current.user.id,
+            reason=body.reason,
+        )
+    db.commit()
+    return _member_detail(db, user)
 
 
 @router.get(
@@ -538,6 +664,27 @@ def update_group(
             maybe_auto_split(db, g.id, actor=current.user.id)
         db.commit()
     return _group_detail(db, g)
+
+
+@router.post(
+    "/groups/{group_id}/legend",
+    response_model=a.AdminGroupDetail,
+    operation_id="adminSeatLegend",
+)
+def seat_legend(
+    group_id: uuid.UUID, body: a.GroupLegendAssign, current: Admin, db: Db
+) -> a.AdminGroupDetail:
+    """Seat an active member directly as confirmed Legend (Seat 1) on this board."""
+    seat_board_legend(
+        db,
+        group_id=group_id,
+        member_id=body.member_id,
+        displace_existing_legend=body.displace_existing_legend,
+        actor=current.user.id,
+        reason=body.reason,
+    )
+    db.commit()
+    return _group_detail(db, _group_or_404(db, group_id))
 
 
 @router.post(
