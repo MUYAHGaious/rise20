@@ -7,9 +7,9 @@ import { buttonPrimary } from "@/components/ui/layout";
 import { celebrate } from "@/lib/celebrate";
 
 /**
- * Staff-only control that splits a full board into two successor boards at the
- * next level. The board also splits on its own once every Spark is confirmed;
- * this is the manual path for staff (PRD §10, §24).
+ * Staff-only control that splits any full side (or both sides) into successor
+ * board(s) at the next level. Each side also splits on its own as soon as its
+ * 4 Sparks are confirmed; this is the manual path for staff (PRD §10, §24).
  */
 export function SplitBoardButton({ groupId }: { groupId: string }) {
   const router = useRouter();

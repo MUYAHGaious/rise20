@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.models import CommunityGroup, GroupPosition, User
 from app.modules.board.service import apply_assignment, create_group
 from tests.conftest import Api
-from tests.helpers import new_invitation, register, register_and_verify, sign_in
+from tests.helpers import PASSWORD, new_invitation, register, register_and_verify, sign_in
 
 pytestmark = pytest.mark.db
 
@@ -517,3 +517,315 @@ def test_a_full_apex_board_completes_instead_of_splitting(api: Api, db: Session)
             .all()
             == []
         )
+
+
+# ---------------------------------------------------------------- independent side splits
+
+
+def _register_many(api: Api, db: Session, count: int) -> list[str]:
+    from sqlalchemy import text
+
+    emails: list[str] = []
+    for _ in range(count):
+        db.execute(text("DELETE FROM rate_limit"))
+        db.commit()
+        emails.append(register_and_verify(api)["email"])
+    return emails
+
+
+def _confirm_review(api: Api, db: Session, email: str) -> None:
+    member = user_id(db, email)
+    opened = api.client.post(
+        "/api/v1/status-reviews",
+        json={"member_id": str(member), "review_type_code": "member_welcomed"},
+    )
+    assert opened.status_code == 201, opened.text
+    decided = api.client.post(
+        f"/api/v1/status-reviews/{opened.json()['id']}/decision",
+        json={"decision": "confirm"},
+    )
+    assert decided.status_code == 200, decided.text
+
+
+def _group_ids(db: Session) -> set[uuid.UUID]:
+    return set(db.execute(select(CommunityGroup.id)).scalars())
+
+
+def _new_groups(s: Session, before: set[uuid.UUID]) -> list[CommunityGroup]:
+    return list(
+        s.execute(
+            select(CommunityGroup)
+            .where(CommunityGroup.id.not_in(before))
+            .order_by(CommunityGroup.created_at, CommunityGroup.name)
+        ).scalars()
+    )
+
+
+def test_left_side_splits_on_its_own_without_waiting_for_right(api: Api, db: Session) -> None:
+    emails = _register_many(api, db, 12)  # 1 legend + 7 left + 3 right + 1 moderator
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        5: emails[3],
+        8: emails[4],
+        9: emails[5],
+        10: emails[6],
+        11: emails[7],
+        3: emails[8],
+        6: emails[9],
+        12: emails[10],
+    }
+    group = make_board(db, seat_map)
+    before = _group_ids(db)
+    expected = {s: user_id(db, e) for s, e in seat_map.items()}
+
+    make_moderator(api, db, emails[11])
+    sign_in(api, {"email": emails[11], "password": PASSWORD})
+
+    for s in (8, 9, 10, 11):
+        _confirm_review(api, db, seat_map[s])
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "active"
+        assert cg.left_split_at is not None
+        assert cg.right_split_at is None
+        created = _new_groups(s, before)
+        assert len(created) == 1
+        assert created[0].name == "GENESIS Left"
+        left = created[0]
+        # Left branch promoted 2->1, 4->2, 5->3, 8..11->4..7; Sparks 8..15 open.
+        assert seat_user(s, left.id, 1) == expected[2]
+        assert seat_user(s, left.id, 2) == expected[4]
+        assert seat_user(s, left.id, 3) == expected[5]
+        assert seat_user(s, left.id, 4) == expected[8]
+        assert seat_user(s, left.id, 5) == expected[9]
+        assert seat_user(s, left.id, 6) == expected[10]
+        assert seat_user(s, left.id, 7) == expected[11]
+        for open_seat in range(8, 16):
+            assert seat_user(s, left.id, open_seat) is None
+        # Original board keeps Legend and Right branch intact, Left vacated.
+        assert seat_user(s, group, 1) == expected[1]
+        assert seat_user(s, group, 3) == expected[3]
+        assert seat_user(s, group, 6) == expected[6]
+        assert seat_user(s, group, 12) == expected[12]
+        for left_seat in (2, 4, 5, 8, 9, 10, 11):
+            assert seat_user(s, group, left_seat) is None
+
+
+def test_right_side_splits_on_its_own_without_waiting_for_left(api: Api, db: Session) -> None:
+    emails = _register_many(api, db, 11)  # 1 legend + 2 left + 7 right + 1 moderator
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        3: emails[3],
+        6: emails[4],
+        7: emails[5],
+        12: emails[6],
+        13: emails[7],
+        14: emails[8],
+        15: emails[9],
+    }
+    group = make_board(db, seat_map)
+    before = _group_ids(db)
+    expected = {s: user_id(db, e) for s, e in seat_map.items()}
+
+    make_moderator(api, db, emails[10])
+    sign_in(api, {"email": emails[10], "password": PASSWORD})
+
+    for s in (12, 13, 14, 15):
+        _confirm_review(api, db, seat_map[s])
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "active"
+        assert cg.right_split_at is not None
+        assert cg.left_split_at is None
+        created = _new_groups(s, before)
+        assert len(created) == 1
+        assert created[0].name == "GENESIS Right"
+        right = created[0]
+        # Right branch promoted 3->1, 6->2, 7->3, 12..15->4..7; Sparks 8..15 open.
+        assert seat_user(s, right.id, 1) == expected[3]
+        assert seat_user(s, right.id, 2) == expected[6]
+        assert seat_user(s, right.id, 3) == expected[7]
+        assert seat_user(s, right.id, 4) == expected[12]
+        assert seat_user(s, right.id, 5) == expected[13]
+        assert seat_user(s, right.id, 6) == expected[14]
+        assert seat_user(s, right.id, 7) == expected[15]
+        for open_seat in range(8, 16):
+            assert seat_user(s, right.id, open_seat) is None
+        # Original board keeps Legend and Left branch intact.
+        assert seat_user(s, group, 1) == expected[1]
+        assert seat_user(s, group, 2) == expected[2]
+        assert seat_user(s, group, 4) == expected[4]
+        for right_seat in (3, 6, 7, 12, 13, 14, 15):
+            assert seat_user(s, group, right_seat) is None
+
+
+def test_after_one_side_splits_newcomers_fill_the_other_side_and_second_split_archives_board(
+    api: Api, db: Session
+) -> None:
+    emails = _register_many(api, db, 15)  # 1 legend + 7 left + 6 right + 1 moderator
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        5: emails[3],
+        8: emails[4],
+        9: emails[5],
+        10: emails[6],
+        11: emails[7],
+        3: emails[8],
+        6: emails[9],
+        7: emails[10],
+        12: emails[11],
+        13: emails[12],
+        14: emails[13],
+    }
+    group = make_board(db, seat_map)
+    legend_id = user_id(db, seat_map[1])
+
+    make_moderator(api, db, emails[14])
+    sign_in(api, {"email": emails[14], "password": PASSWORD})
+
+    # Left splits first.
+    for s in (8, 9, 10, 11):
+        _confirm_review(api, db, seat_map[s])
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "active"
+        assert cg.left_split_at is not None
+
+    # Legend invites a newcomer: must land on Right Spark 15, NOT vacated Left seat 8.
+    from sqlalchemy import text
+
+    db.execute(text("DELETE FROM rate_limit"))
+    db.commit()
+    newcomer = register_and_verify(api, invitation_token=new_invitation(api, inviter=legend_id))
+    assert seat_user(db, group, 15) == user_id(db, newcomer["email"])
+    assert seat_user(db, group, 8) is None
+
+    # Now confirm Right's 4 Sparks -> GENESIS Right created, Legend steps down to seat 8, archived.
+    before_right = _group_ids(db)
+    sign_in(api, {"email": emails[14], "password": PASSWORD})
+    for email in (seat_map[12], seat_map[13], seat_map[14], newcomer["email"]):
+        _confirm_review(api, db, email)
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "archived"
+        assert cg.left_split_at is not None
+        assert cg.right_split_at is not None
+        created = _new_groups(s, before_right)
+        assert len(created) == 1
+        assert created[0].name == "GENESIS Right"
+        assert seat_user(s, created[0].id, 8) == legend_id
+
+
+def test_one_side_full_with_empty_other_side_keeps_legend_on_original_board(
+    api: Api, db: Session
+) -> None:
+    emails = _register_many(api, db, 9)  # 1 legend + 7 left + 1 moderator
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        5: emails[3],
+        8: emails[4],
+        9: emails[5],
+        10: emails[6],
+        11: emails[7],
+    }
+    group = make_board(db, seat_map)
+    before = _group_ids(db)
+    legend_id = user_id(db, seat_map[1])
+
+    make_moderator(api, db, emails[8])
+    sign_in(api, {"email": emails[8], "password": PASSWORD})
+
+    for s in (8, 9, 10, 11):
+        _confirm_review(api, db, seat_map[s])
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "active"
+        assert cg.left_split_at is not None
+        assert cg.right_split_at is None
+        assert seat_user(s, group, 1) == legend_id
+        created = _new_groups(s, before)
+        assert len(created) == 1
+        assert created[0].name == "GENESIS Left"
+        assert seat_user(s, created[0].id, 8) is None
+
+
+def test_manual_staff_split_works_when_only_one_side_is_full(api: Api, db: Session) -> None:
+    emails = _register_many(api, db, 9)  # 1 legend + 7 left + 1 moderator
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        4: emails[2],
+        5: emails[3],
+        8: emails[4],
+        9: emails[5],
+        10: emails[6],
+        11: emails[7],
+    }
+    group = make_board(db, seat_map)
+    expected = {s: user_id(db, e) for s, e in seat_map.items()}
+
+    make_moderator(api, db, emails[8])
+    sign_in(api, {"email": emails[8], "password": PASSWORD})
+
+    response = api.client.post(f"/api/v1/groups/{group}/split")
+    assert response.status_code == 200, response.text
+    left = response.json()
+    assert left["group"]["name"] == "GENESIS Left"
+    assert left["seats"][0]["occupant"]["member_id"] == str(expected[2])
+    assert left["seats"][6]["occupant"]["member_id"] == str(expected[11])
+    assert left["seats"][7]["occupant"] is None
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "active"
+        assert cg.left_split_at is not None
+        assert cg.right_split_at is None
+
+
+def test_legend_confirming_final_spark_returns_new_board_after_archive(
+    api: Api, db: Session
+) -> None:
+    emails = _register_many(api, db, 15)
+    seats = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seats)
+    legend_id = user_id(db, emails[0])
+
+    sign_in(api, {"email": emails[0], "password": PASSWORD})
+
+    # Confirm seats 8-14 first (Left splits after 11; Right waits until 15).
+    for seat_index in range(8, 15):
+        res = api.client.post(f"/api/v1/groups/current/seats/{seat_index}/confirm")
+        assert res.status_code == 200, res.text
+        assert res.json()["group"]["id"] == str(group)
+
+    # Confirm seat 15: Right splits, original board archives, Legend moves to seat 8.
+    final = api.client.post("/api/v1/groups/current/seats/15/confirm")
+    assert final.status_code == 200, final.text
+    body = final.json()
+    assert body["group"]["name"] == "GENESIS Right"
+    assert body["my_seat_index"] == 8
+    assert body["seats"][7]["occupant"]["member_id"] == str(legend_id)
+
+    with Session(api.engine) as s:
+        cg = s.get(CommunityGroup, group)
+        assert cg is not None
+        assert cg.status == "archived"

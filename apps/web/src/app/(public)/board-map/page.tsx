@@ -35,11 +35,18 @@ function Column({ seats, role }: { seats: number[]; role: keyof typeof ROLE_STYL
 }
 
 const RULES: { from: string; to: string }[] = [
-  { from: "Seats 2–3 (Guides)", to: "become the NEW Legends — seat 1 on each new board" },
-  { from: "Seats 4–7 (Builders)", to: "become the NEW Guides — seats 2–3 on each new board" },
-  { from: "Seats 8–15 (Sparks)", to: "become the NEW Builders — seats 4–7 on each new board" },
-  { from: "Seat 1 (Legend)", to: "steps down to a Spark (seat 8) on the left board" },
-  { from: "Spark seats 9–15", to: "start open on the new boards" },
+  {
+    from: "Either side (7 seats full)",
+    to: "splits into its own board at the next level as soon as its 4 Sparks are confirmed — it does not wait for the other side",
+  },
+  { from: "Guide (seat 2 or 3)", to: "becomes the NEW Legend — seat 1 on that side's new board" },
+  { from: "Builders (4–5 or 6–7)", to: "become the NEW Guides — seats 2–3 on the new board" },
+  { from: "Sparks (8–11 or 12–15)", to: "become the NEW Builders — seats 4–7 on the new board" },
+  {
+    from: "Seat 1 (Legend)",
+    to: "stays on the original board until both sides have split, then steps down to Spark seat 8 on the new board",
+  },
+  { from: "Spark seats 8–15", to: "start open on each new board (seat 8 holds the Legend once both sides split)" },
 ];
 
 export default function BoardMapPage() {

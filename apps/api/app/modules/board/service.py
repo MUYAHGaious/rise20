@@ -413,21 +413,35 @@ def apply_assignment(
     )
 
 
-def _open_join_seat(db: Session, group_id: uuid.UUID, branch: str | None = None) -> int | None:
+def _open_join_seat(
+    db: Session,
+    group_id: uuid.UUID,
+    branch: str | None = None,
+    *,
+    exclude_branches: set[str] | None = None,
+) -> int | None:
     """The seat a newcomer takes: an open Spark seat on the branch they follow
     (their inviter's side), then the other branch's Sparks, then open Builder
     seats the same way. `branch` is "left"/"right", or None for no preference.
+    Branches already split off the board are excluded via `exclude_branches`.
 
     Branches by index: Sparks 8-11 left and 12-15 right; Builders 4-5 left and 6-7 right.
     """
+    excluded_seats: list[int] = []
+    if exclude_branches:
+        if "left" in exclude_branches:
+            excluded_seats.extend([4, 5, 8, 9, 10, 11])
+        if "right" in exclude_branches:
+            excluded_seats.extend([6, 7, 12, 13, 14, 15])
+    stmt = select(GroupPosition.seat_index).where(
+        GroupPosition.group_id == group_id,
+        GroupPosition.user_id.is_(None),
+        GroupPosition.seat_index >= 4,
+    )
+    if excluded_seats:
+        stmt = stmt.where(GroupPosition.seat_index.not_in(excluded_seats))
     rows = db.execute(
-        select(GroupPosition.seat_index)
-        .where(
-            GroupPosition.group_id == group_id,
-            GroupPosition.user_id.is_(None),
-            GroupPosition.seat_index >= 4,
-        )
-        .order_by(
+        stmt.order_by(
             case((GroupPosition.seat_index >= 8, 0), else_=1),  # Sparks before Builders
             case(
                 (GroupPosition.seat_index.in_([8, 9, 10, 11, 4, 5]), 0 if branch != "right" else 1),
@@ -444,10 +458,11 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
 
     An invited member joins the board of the member who invited them (their
     upline), on the upline's side of the board: Sparks first, then Builders;
-    when the upline's branch is full the other branch takes them. A member
-    with no upline, or whose upline sits on no active board with room, stays
-    unseated for staff to place. Returns True when the member was seated;
-    nobody is ever seated twice.
+    when the upline's branch is full the other branch takes them. Any branch
+    that has already split off the board is skipped so newcomers fill the
+    remaining active side. A member with no upline, or whose upline sits on no
+    active board with room, stays unseated for staff to place. Returns True when
+    the member was seated; nobody is ever seated twice.
     """
     already = db.execute(
         select(GroupPosition.id).where(GroupPosition.user_id == user.id)
@@ -455,7 +470,12 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
     if already is not None or user.upline_user_id is None:
         return False
     upline_row = db.execute(
-        select(GroupPosition.group_id, GroupPosition.seat_index)
+        select(
+            GroupPosition.group_id,
+            GroupPosition.seat_index,
+            CommunityGroup.left_split_at,
+            CommunityGroup.right_split_at,
+        )
         .join(CommunityGroup, CommunityGroup.id == GroupPosition.group_id)
         .where(
             GroupPosition.user_id == user.upline_user_id,
@@ -464,9 +484,14 @@ def auto_seat(db: Session, user: User, *, actor: uuid.UUID | None = None) -> boo
     ).first()
     if upline_row is None:
         return False
-    group_id, upline_seat_index = upline_row
+    group_id, upline_seat_index, left_split_at, right_split_at = upline_row
+    closed_branches: set[str] = set()
+    if left_split_at is not None:
+        closed_branches.add("left")
+    if right_split_at is not None:
+        closed_branches.add("right")
     branch = seat(upline_seat_index).branch if upline_seat_index != 1 else None
-    seat_index = _open_join_seat(db, group_id, branch)
+    seat_index = _open_join_seat(db, group_id, branch, exclude_branches=closed_branches)
     if seat_index is None:
         return False  # upline's board is full: staff places the member
     apply_assignment(

@@ -227,6 +227,8 @@ class CommunityGroup(Base):
     )
     name: Mapped[str] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(10), server_default="active")
+    left_split_at: Mapped[Timestamp | None]
+    right_split_at: Mapped[Timestamp | None]
     created_at: Mapped[CreatedAt]
     created_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True)
 

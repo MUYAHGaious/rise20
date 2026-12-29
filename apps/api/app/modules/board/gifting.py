@@ -1,10 +1,14 @@
 """Board split mechanics and the gift ledger.
 
-The board is a 15-seat structure (see `app.domain.board`). When a board is full
-an administrator splits it into two new boards at the next level, moving Guides
-to Legend, Builders to Guide and Sparks to Builder, while the Legend steps down
-to a Spark on the left board - without anyone acting. At
-APEX, the final board, a full board is completed instead of split (brief §12).
+The board is a 15-seat structure (see `app.domain.board`) with two independent
+7-seat branches (left and right) under a shared Legend (seat 1). As soon as
+either side is full (and for auto-split, all 4 Sparks on that side are
+confirmed), that side splits into a new board at the next level without waiting
+for the other side: Guide -> Legend (seat 1), Builders -> Guides (seats 2-3),
+Sparks -> Builders (seats 4-7), with Spark seats 8-15 open. Once both sides
+have split, the old Legend steps down to Spark seat 8 on the newly created
+board and the original board is archived. At APEX, the final board, a full
+board is completed instead of split (brief §12).
 
 Gifts are tracked separately from progression (brief §7): a Spark records a
 gift to the Legend, the Legend confirms receipt, either party may dispute, and
@@ -13,7 +17,7 @@ amounts; the platform records gifts, it does not move money.
 """
 
 import uuid
-from typing import Final, cast
+from typing import Final, Literal, cast
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -37,16 +41,31 @@ from app.security.sessions import now
 # The four progression stages, in order (gifting-board brief §4).
 STAGES: Final = ("spark", "builder", "guide", "legend")
 
+type SplitBranch = Literal["left", "right"]
+
 # Seat index ranges per role on a 15-seat board (1-based).
 LEGEND_SEATS: Final = (1,)
 GUIDE_SEATS: Final = (2, 3)
 BUILDER_SEATS: Final = (4, 5, 6, 7)
 SPARK_SEATS: Final = (8, 9, 10, 11, 12, 13, 14, 15)
 
-# How many seats per role on a new board.
-NEW_GUIDE_SEATS: Final = 2
-NEW_BUILDER_SEATS: Final = 4
-NEW_SPARK_SEATS: Final = 8
+# Branch seat layouts and promotion mapping (old seat -> new seat on successor board).
+LEFT_BRANCH_SEATS: Final = (2, 4, 5, 8, 9, 10, 11)
+RIGHT_BRANCH_SEATS: Final = (3, 6, 7, 12, 13, 14, 15)
+LEFT_SPARK_SEATS: Final = (8, 9, 10, 11)
+RIGHT_SPARK_SEATS: Final = (12, 13, 14, 15)
+BRANCH_SEATS: Final[dict[SplitBranch, tuple[int, ...]]] = {
+    "left": LEFT_BRANCH_SEATS,
+    "right": RIGHT_BRANCH_SEATS,
+}
+BRANCH_SPARK_SEATS: Final[dict[SplitBranch, tuple[int, ...]]] = {
+    "left": LEFT_SPARK_SEATS,
+    "right": RIGHT_SPARK_SEATS,
+}
+BRANCH_PROMOTION: Final[dict[SplitBranch, tuple[tuple[int, int], ...]]] = {
+    "left": ((2, 1), (4, 2), (5, 3), (8, 4), (9, 5), (10, 6), (11, 7)),
+    "right": ((3, 1), (6, 2), (7, 3), (12, 4), (13, 5), (14, 6), (15, 7)),
+}
 
 
 # ---------------------------------------------------------------- configuration
@@ -309,20 +328,31 @@ def resolve_gift(db: Session, gift_id: uuid.UUID, *, note: str, actor: uuid.UUID
 
 
 def split_board(
-    db: Session, group_id: uuid.UUID, *, actor: uuid.UUID
-) -> tuple[CommunityGroup, CommunityGroup]:
-    """Split a full board into two successor boards at the next level.
+    db: Session,
+    group_id: uuid.UUID,
+    *,
+    actor: uuid.UUID,
+    branch: SplitBranch | None = None,
+) -> tuple[CommunityGroup, ...]:
+    """Split one full side (or both sides) into successor board(s) at the next level.
 
-    Progression:
-    - Old Guides (seats 2-3) → new Legends (seat 1 on each new board)
-    - Old Builders (seats 4-7) → new Guides (seats 2-3 on each new board)
-    - Old Sparks (seats 8-15) → new Builders (seats 4-7 on each new board)
-    - The old Legend (seat 1) steps down to a Spark (seat 8 on the left board)
-    - The remaining Spark seats (9-15) are open
+    Per-branch progression:
+    - Left:  2 -> 1, 4 -> 2, 5 -> 3, 8 -> 4, 9 -> 5, 10 -> 6, 11 -> 7
+    - Right: 3 -> 1, 6 -> 2, 7 -> 3, 12 -> 4, 13 -> 5, 14 -> 6, 15 -> 7
+    - Spark seats 8-15 on each new board start open.
 
-    Returns the left and right successor groups.
+    Once both sides of the original board have split and no seats remain occupied
+    in the other branch, the old Legend (seat 1) steps down to Spark seat 8 on
+    the first newly created board (`created[0]`) and the original board is
+    archived. Otherwise the original board stays active with the Legend in place.
+
+    Returns the created successor board(s), in left-then-right order.
     """
-    group = group_or_404(db, group_id)
+    group = db.execute(
+        select(CommunityGroup).where(CommunityGroup.id == group_id).with_for_update()
+    ).scalar_one_or_none()
+    if group is None:
+        raise ApiError(404, "That board wasn't found.")
     if group.status != "active":
         raise ApiError(409, "Only active boards can be split.")
 
@@ -339,80 +369,103 @@ def split_board(
             select(GroupPosition)
             .where(GroupPosition.group_id == group_id)
             .order_by(GroupPosition.seat_index)
+            .with_for_update()
         ).scalars()
     )
-    if any(p.user_id is None for p in positions):
-        raise ApiError(409, "Only a full board can be split.")
+    by_seat = {p.seat_index: p for p in positions}
 
-    left = create_group(
-        db,
-        name=f"{level.display_name} Left",
-        level_code=next_level.code,
-        actor=actor,
-        reason="board split",
+    def is_full(side: SplitBranch) -> bool:
+        return all(i in by_seat and by_seat[i].user_id is not None for i in BRANCH_SEATS[side])
+
+    if branch is not None:
+        if not is_full(branch):
+            raise ApiError(409, f"The {branch} side of the board is not full.")
+        to_split: tuple[SplitBranch, ...] = (branch,)
+    else:
+        left_full = is_full("left")
+        right_full = is_full("right")
+        if left_full and right_full:
+            to_split = ("left", "right")
+        elif left_full:
+            to_split = ("left",)
+        elif right_full:
+            to_split = ("right",)
+        else:
+            raise ApiError(409, "At least one side of the board must be full to split.")
+
+    split_time = now()
+    created: list[CommunityGroup] = []
+    plans: list[tuple[SplitBranch, CommunityGroup, list[tuple[int, uuid.UUID]]]] = []
+    for side in to_split:
+        successor = create_group(
+            db,
+            name=f"{level.display_name} {side.title()}",
+            level_code=next_level.code,
+            actor=actor,
+            reason="board split",
+        )
+        moves: list[tuple[int, uuid.UUID]] = []
+        for old_seat, new_seat in BRANCH_PROMOTION[side]:
+            uid = by_seat[old_seat].user_id
+            assert uid is not None
+            moves.append((new_seat, uid))
+        created.append(successor)
+        plans.append((side, successor, moves))
+        if side == "left":
+            group.left_split_at = split_time
+        else:
+            group.right_split_at = split_time
+
+    remaining_branch_occupied = any(
+        by_seat[i].user_id is not None
+        for side in ("left", "right")
+        if side not in to_split
+        for i in BRANCH_SEATS[side]
     )
-    right = create_group(
-        db,
-        name=f"{level.display_name} Right",
-        level_code=next_level.code,
-        actor=actor,
-        reason="board split",
+    archive_board = (
+        group.left_split_at is not None
+        and group.right_split_at is not None
+        and not remaining_branch_occupied
     )
+    legend_user_id = by_seat[1].user_id if archive_board else None
 
-    # Collect members by their old role, keeping user_id for later.
-    old_legend = [
-        (p.seat_index, p.user_id)
-        for p in positions
-        if p.seat_index in LEGEND_SEATS and p.user_id is not None
-    ]
-    old_guides = [
-        (p.seat_index, p.user_id)
-        for p in positions
-        if p.seat_index in GUIDE_SEATS and p.user_id is not None
-    ]
-    old_builders = [
-        (p.seat_index, p.user_id)
-        for p in positions
-        if p.seat_index in BUILDER_SEATS and p.user_id is not None
-    ]
-    old_sparks = [
-        (p.seat_index, p.user_id)
-        for p in positions
-        if p.seat_index in SPARK_SEATS and p.user_id is not None
-    ]
-
-    # Vacate all occupied seats on the old board so the uniqueness constraint
-    # (one seat per member) is satisfied before we assign new seats. The flush
-    # makes those releases visible before the new assignments are inserted.
-    for pos in positions:
-        if pos.user_id is not None:
+    # Vacate all seats being moved so the uniqueness constraint (one seat per
+    # member) is satisfied before we assign new seats. The flush makes those
+    # releases visible before the new assignments are inserted.
+    for side in to_split:
+        for old_seat in BRANCH_SEATS[side]:
+            pos = by_seat[old_seat]
             pos.user_id = None
             pos.status = "open"
+            pos.assigned_at = None
+    if archive_board and by_seat[1].user_id is not None:
+        by_seat[1].user_id = None
+        by_seat[1].status = "open"
+        by_seat[1].assigned_at = None
     db.flush()
 
-    # Assign old Guides → new Legends (one per board).
-    for i, (_seat, user_id) in enumerate(old_guides):
-        target = left if i == 0 else right
-        _assign(db, target.id, user_id, 1, actor, level, next_level)
+    for _side, successor, moves in plans:
+        for new_seat, user_id in moves:
+            _assign(db, successor.id, user_id, new_seat, actor, level, next_level)
 
-    # Assign old Builders → new Guides (2 per board).
-    for i, (_seat, user_id) in enumerate(old_builders):
-        target = left if i < NEW_GUIDE_SEATS else right
-        new_seat = 2 + (i % NEW_GUIDE_SEATS)
-        _assign(db, target.id, user_id, new_seat, actor, level, next_level)
+    # Once both sides have split, the old Legend steps down to Spark seat 8 on
+    # the first newly created board.
+    if legend_user_id is not None:
+        _assign(db, created[0].id, legend_user_id, 8, actor, level, next_level)
 
-    # Assign old Sparks → new Builders (4 per board).
-    for i, (_seat, user_id) in enumerate(old_sparks):
-        target = left if i < NEW_BUILDER_SEATS else right
-        new_seat = 4 + (i % NEW_BUILDER_SEATS)
-        _assign(db, target.id, user_id, new_seat, actor, level, next_level)
+    if archive_board:
+        group.status = "archived"
 
-    # The old Legend steps down: a Spark (seat 8) on the left board.
-    for _seat, user_id in old_legend:
-        _assign(db, left.id, user_id, 8, actor, level, next_level)
-
-    # Mark the old board as archived.
-    group.status = "archived"
+    metadata: dict[str, object] = {
+        "old_group": str(group.id),
+        "branches": list(to_split),
+        "created_groups": [str(g.id) for g in created],
+        "archived": archive_board,
+        "old_level": level.code,
+        "new_level": next_level.code,
+    }
+    for side, successor, _moves in plans:
+        metadata[f"{side}_group"] = str(successor.id)
 
     audit.record(
         db,
@@ -420,17 +473,11 @@ def split_board(
         action="board.split",
         target_type="community_group",
         target_id=group.id,
-        reason=f"Split into {left.id} and {right.id}",
-        metadata={
-            "old_group": str(group.id),
-            "left_group": str(left.id),
-            "right_group": str(right.id),
-            "old_level": level.code,
-            "new_level": next_level.code,
-        },
+        reason=f"Split {', '.join(to_split)} into {', '.join(str(g.id) for g in created)}",
+        metadata=metadata,
     )
 
-    return left, right
+    return tuple(created)
 
 
 def complete_board(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID) -> CommunityGroup:
@@ -468,37 +515,64 @@ def complete_board(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID) -> Com
 
 
 def maybe_auto_split(db: Session, group_id: uuid.UUID, *, actor: uuid.UUID) -> bool:
-    """Split (or complete) the board on its own once every Spark seat is confirmed.
+    """Split either side (or complete at APEX) as soon as it is ready.
 
-    Returns True when the board split or completed. A board that is not ready (a
-    Spark still pending or declined, or an open seat the split could not move) is
-    left alone, so this is safe to call after every confirmation.
+    For non-APEX boards, a side is ready when all 7 seats in that branch are
+    occupied and all 4 Sparks on that side are confirmed. Either side splits on
+    its own without waiting for the other. At APEX, the board completes only
+    once all 15 seats are occupied and all 8 Sparks are confirmed.
+
+    Returns True when a split or completion occurred.
     """
     group = db.get(CommunityGroup, group_id)
     if group is None or group.status != "active":
         return False
-    unready = db.execute(
-        select(func.count())
-        .select_from(GroupPosition)
-        .where(
-            GroupPosition.group_id == group_id,
-            or_(
-                and_(
-                    GroupPosition.seat_index.in_(SPARK_SEATS), GroupPosition.status != "confirmed"
-                ),
-                GroupPosition.user_id.is_(None),
-            ),
-        )
-    ).scalar_one()
-    if unready > 0:
-        return False
     level = db.get(CommunityLevel, group.level_id)
     assert level is not None
-    try:
-        if level.code == "APEX":
+    if level.code == "APEX":
+        unready = db.execute(
+            select(func.count())
+            .select_from(GroupPosition)
+            .where(
+                GroupPosition.group_id == group_id,
+                or_(
+                    and_(
+                        GroupPosition.seat_index.in_(SPARK_SEATS),
+                        GroupPosition.status != "confirmed",
+                    ),
+                    GroupPosition.user_id.is_(None),
+                ),
+            )
+        ).scalar_one()
+        if unready > 0:
+            return False
+        try:
             complete_board(db, group_id, actor=actor)
-        else:
+        except ApiError:
+            return False
+        return True
+
+    positions = list(
+        db.execute(select(GroupPosition).where(GroupPosition.group_id == group_id)).scalars()
+    )
+    by_seat = {p.seat_index: p for p in positions}
+
+    def side_ready(side: SplitBranch) -> bool:
+        return all(
+            i in by_seat and by_seat[i].user_id is not None for i in BRANCH_SEATS[side]
+        ) and all(by_seat[i].status == "confirmed" for i in BRANCH_SPARK_SEATS[side])
+
+    left_ready = side_ready("left")
+    right_ready = side_ready("right")
+    if not left_ready and not right_ready:
+        return False
+    try:
+        if left_ready and right_ready:
             split_board(db, group_id, actor=actor)
+        elif left_ready:
+            split_board(db, group_id, actor=actor, branch="left")
+        else:
+            split_board(db, group_id, actor=actor, branch="right")
     except ApiError:
         return False
     return True

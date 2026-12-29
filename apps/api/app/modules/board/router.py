@@ -529,9 +529,9 @@ def decide_review(
 def split_board_route(group_id: uuid.UUID, current: Member, db: Db) -> BoardView:
     if current.user.role not in STAFF:
         raise ApiError(403, "This needs a moderator or administrator.")
-    left, _ = split_board(db, group_id, actor=current.user.id)
+    created = split_board(db, group_id, actor=current.user.id)
     db.commit()
-    return board_view(db, left, current.user)
+    return board_view(db, created[0], current.user)
 
 
 @router.post(
@@ -588,7 +588,9 @@ def confirm_seat_route(seat_index: int, current: Member, db: Db) -> BoardView:
     maybe_advance_upline(db, position.user_id, actor=current.user.id)
     maybe_auto_split(db, group.id, actor=current.user.id)
     db.commit()
-    return board_view(db, group_or_404(db, mine.group_id), current.user)
+    updated = seat_of(db, current.user.id)
+    target_group_id = updated.group_id if updated is not None else mine.group_id
+    return board_view(db, group_or_404(db, target_group_id), current.user)
 
 
 # ---------------------------------------------------------------- gifts (brief §7)
