@@ -1164,8 +1164,24 @@ def test_promoted_members_have_their_user_level_updated(api: Api, db: Session) -
 def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
     api: Api, db: Session
 ) -> None:
-    emails = _register_many(api, db, 15)
-    seat_map = {i + 1: emails[i] for i in range(15)}
+    emails = _register_many(api, db, 14)  # seat 8 left open for the newcomer
+    seat_map = {
+        1: emails[0],
+        2: emails[1],
+        3: emails[2],
+        4: emails[3],
+        5: emails[4],
+        6: emails[5],
+        7: emails[6],
+        # seat 8 intentionally open on GENESIS Left
+        9: emails[7],
+        10: emails[8],
+        11: emails[9],
+        12: emails[10],
+        13: emails[11],
+        14: emails[12],
+        15: emails[13],
+    }
     group = make_board(db, seat_map)
     legend_id = user_id(db, emails[0])
 
@@ -1183,7 +1199,7 @@ def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
         == 200
     )
 
-    # Now Legend invites a brand-new GENESIS member -> must land on GENESIS, NOT IGNITE.
+    # Now Legend invites a brand-new GENESIS member -> must land on GENESIS seat 8, NOT IGNITE.
     from sqlalchemy import text
 
     db.execute(text("DELETE FROM rate_limit"))
@@ -1192,3 +1208,15 @@ def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
     newcomer_id = user_id(db, newcomer["email"])
     assert seat_user(db, group, 8) == newcomer_id
     assert seat_user(db, ignite_id, 9) is None
+
+    # Release the extra seat so migration downgrade round-trip stays clean.
+    apply_assignment(
+        db,
+        group_id=ignite_id,
+        seat_index=8,
+        user_id=None,
+        actor=None,
+        approver=None,
+        reason="test cleanup",
+    )
+    db.commit()

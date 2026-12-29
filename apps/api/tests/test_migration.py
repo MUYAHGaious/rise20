@@ -130,6 +130,12 @@ def test_a_member_cannot_hold_two_seats(app_engine: Engine) -> None:
             ),
             {"g": first, "u": user_id},
         )
+    # Clean up the second-board seat so the downgrade round-trip test can recreate 0001's index.
+    with app_engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM group_position WHERE group_id = :g AND seat_index = 9"),
+            {"g": second},
+        )
 
 
 def test_an_occupied_seat_cannot_be_marked_open(app_engine: Engine) -> None:

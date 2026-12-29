@@ -617,19 +617,6 @@ def _confirm_seat_on_group(
 
 
 @router.post(
-    "/groups/{group_id}/seats/{seat_index}/confirm",
-    response_model=BoardView,
-    operation_id="confirmGroupSeat",
-    tags=["groups"],
-)
-def confirm_group_seat_route(
-    group_id: uuid.UUID, seat_index: int, current: Member, db: Db
-) -> BoardView:
-    """The Legend confirms a pending member on the specified board."""
-    return _confirm_seat_on_group(db, current, group_id, seat_index)
-
-
-@router.post(
     "/groups/current/seats/{seat_index}/confirm",
     response_model=BoardView,
     operation_id="confirmSeat",
@@ -643,6 +630,19 @@ def confirm_seat_route(seat_index: int, current: Member, db: Db) -> BoardView:
     # If the member sits on multiple boards, pick the board where they are Legend.
     legend_seat = next((p for p in active if p.seat_index == 1), active[0])
     return _confirm_seat_on_group(db, current, legend_seat.group_id, seat_index)
+
+
+@router.post(
+    "/groups/{group_id}/seats/{seat_index}/confirm",
+    response_model=BoardView,
+    operation_id="confirmGroupSeat",
+    tags=["groups"],
+)
+def confirm_group_seat_route(
+    group_id: uuid.UUID, seat_index: int, current: Member, db: Db
+) -> BoardView:
+    """The Legend confirms a pending member on the specified board."""
+    return _confirm_seat_on_group(db, current, group_id, seat_index)
 
 
 # ---------------------------------------------------------------- Legend upgrade offers
