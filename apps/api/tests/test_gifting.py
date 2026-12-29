@@ -1854,3 +1854,212 @@ def test_admin_seats_existing_member_as_legend_and_non_admin_is_refused(
         ).scalar_one()
         assert gift.recipient_user_id == replacement_id
         assert gift.status == "pending"
+
+
+def test_admin_can_edit_credentials_only_for_admin_created_accounts(api: Api, db: Session) -> None:
+    from app.db.models import AuditLog
+
+    admin = register_and_verify(api)
+    moderator = register_and_verify(api)
+    self_registered = register_and_verify(api)
+    make_moderator(api, db, moderator["email"])
+    db.execute(update(User).where(User.email == admin["email"]).values(role="administrator"))
+    db.commit()
+
+    self_reg_id = user_id(db, self_registered["email"])
+    tag = uuid.uuid4().hex[:6]
+    orig_email = f"typo-{tag}@example.test"
+    fixed_email = f"fixed-{tag}@example.test"
+    orig_pass = "InitialHousePass!2026"
+    fixed_pass = "UpdatedHousePass!2026"
+    fixed_username = f"fixed{tag}"
+
+    sign_in(api, admin)
+    created = api.client.post(
+        "/api/v1/admin/members",
+        json={
+            "display_name": "House Typo",
+            "username": f"typo{tag}",
+            "email": orig_email,
+            "password": orig_pass,
+            "country": "CM",
+            "phone": "653359622",
+            "whatsapp": "653359622",
+            "reason": "Create house account",
+        },
+    )
+    assert created.status_code == 201, created.text
+    house_id = created.json()["id"]
+
+    # Admin-created account reports created_by_admin=True.
+    detail = api.client.get(f"/api/v1/admin/members/{house_id}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["created_by_admin"] is True
+
+    # Self-registered account reports created_by_admin=False and cannot be edited.
+    self_detail = api.client.get(f"/api/v1/admin/members/{self_reg_id}")
+    assert self_detail.status_code == 200, self_detail.text
+    assert self_detail.json()["created_by_admin"] is False
+    refused_self = api.client.patch(
+        f"/api/v1/admin/members/{self_reg_id}",
+        json={"display_name": "Nope", "reason": "Should be refused"},
+    )
+    assert refused_self.status_code == 403
+
+    # Moderator cannot edit even an admin-created account.
+    sign_in(api, moderator)
+    refused_mod = api.client.patch(
+        f"/api/v1/admin/members/{house_id}",
+        json={"display_name": "Nope", "reason": "Moderator refused"},
+    )
+    assert refused_mod.status_code == 403
+
+    # Admin edits credentials on the admin-created account.
+    sign_in(api, admin)
+    updated = api.client.patch(
+        f"/api/v1/admin/members/{house_id}",
+        json={
+            "display_name": "House Fixed",
+            "username": fixed_username,
+            "email": fixed_email,
+            "password": fixed_pass,
+            "country": "CM",
+            "phone": "653359699",
+            "whatsapp": "653359699",
+            "reason": "Fix email typo and rotate password",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["display_name"] == "House Fixed"
+    assert body["username"] == fixed_username
+    assert body["email"] == fixed_email
+    assert body["created_by_admin"] is True
+
+    # Audit log stores changed field names only, never raw PII/password values.
+    with Session(api.engine) as s:
+        entry = s.execute(
+            select(AuditLog).where(
+                AuditLog.action == "member.credentials_updated",
+                AuditLog.target_id == house_id,
+            )
+        ).scalar_one()
+        meta_fields = entry.metadata_.get("fields", [])
+        assert set(meta_fields) == {
+            "display_name",
+            "username",
+            "email",
+            "country",
+            "password",
+            "phone",
+            "whatsapp",
+        }
+        assert fixed_email not in str(entry.metadata_)
+        assert fixed_pass not in str(entry.metadata_)
+
+    # Old password fails; new email + new password signs in cleanly.
+    old_login = api.client.post(
+        "/api/v1/auth/login", json={"email": orig_email, "password": orig_pass}
+    )
+    assert old_login.status_code == 401
+    new_login = api.client.post(
+        "/api/v1/auth/login", json={"email": fixed_email, "password": fixed_pass}
+    )
+    assert new_login.status_code == 200, new_login.text
+
+
+def test_spark_gifted_remind_alerts_legend_and_confirm_completes_everything(
+    api: Api, db: Session
+) -> None:
+    from app.db.models import AuditLog, Gift, Notification
+
+    legend = register_and_verify(api)
+    spark = register_and_verify(api)
+    bystander = register_and_verify(api)
+    legend_id = user_id(db, legend["email"])
+    spark_id = user_id(db, spark["email"])
+
+    group_id = make_board(db, {1: legend["email"], 8: spark["email"]})
+    # Ensure Spark's seat starts pending so gift confirmation completes it.
+    db.execute(
+        update(GroupPosition)
+        .where(GroupPosition.group_id == group_id, GroupPosition.seat_index == 8)
+        .values(status="pending")
+    )
+    db.commit()
+
+    # Spark records gift -> Legend gets unread gift.pending notification with gift_id.
+    sign_in(api, spark)
+    created = api.client.post("/api/v1/gifts", json={"group_id": str(group_id)})
+    assert created.status_code == 201, created.text
+    gift_id = created.json()["id"]
+
+    with Session(api.engine) as s:
+        notes = list(
+            s.execute(
+                select(Notification).where(
+                    Notification.user_id == legend_id,
+                    Notification.event_type == "gift.pending",
+                    Notification.read_at.is_(None),
+                )
+            ).scalars()
+        )
+        assert len(notes) == 1
+        assert notes[0].params.get("gift_id") == gift_id
+        first_note_id = notes[0].id
+
+    # Bystander cannot remind for someone else's gift.
+    sign_in(api, bystander)
+    assert api.client.post(f"/api/v1/gifts/{gift_id}/remind").status_code == 403
+
+    # Spark clicks Gifted again -> old unread note marked read, fresh unread alert sent.
+    sign_in(api, spark)
+    reminded = api.client.post(f"/api/v1/gifts/{gift_id}/remind")
+    assert reminded.status_code == 200, reminded.text
+
+    with Session(api.engine) as s:
+        first_note = s.get(Notification, first_note_id)
+        assert first_note is not None
+        assert first_note.read_at is not None
+        unread = list(
+            s.execute(
+                select(Notification).where(
+                    Notification.user_id == legend_id,
+                    Notification.event_type == "gift.pending",
+                    Notification.read_at.is_(None),
+                )
+            ).scalars()
+        )
+        assert len(unread) == 1
+        assert unread[0].id != first_note_id
+        assert unread[0].params.get("gift_id") == gift_id
+        audit_row = s.execute(
+            select(AuditLog).where(AuditLog.action == "gift.remind", AuditLog.target_id == gift_id)
+        ).scalar_one()
+        assert audit_row.actor_user_id == spark_id
+
+    # Legend confirms gift -> gift confirmed, seat confirmed, notification marked read.
+    sign_in(api, legend)
+    confirmed = api.client.post(f"/api/v1/gifts/{gift_id}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "confirmed"
+    assert seat_status(db, group_id, 8) == "confirmed"
+
+    with Session(api.engine) as s:
+        gift_row = s.get(Gift, uuid.UUID(gift_id))
+        assert gift_row is not None
+        assert gift_row.status == "confirmed"
+        still_unread = list(
+            s.execute(
+                select(Notification).where(
+                    Notification.user_id == legend_id,
+                    Notification.event_type == "gift.pending",
+                    Notification.read_at.is_(None),
+                )
+            ).scalars()
+        )
+        assert still_unread == []
+
+    # Subsequent remind after confirmation is refused.
+    sign_in(api, spark)
+    assert api.client.post(f"/api/v1/gifts/{gift_id}/remind").status_code == 409

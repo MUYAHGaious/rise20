@@ -249,12 +249,17 @@ def create_gift(
         board=group.name,
         giver=giver.display_name,
         group_id=str(group_id),
+        gift_id=str(gift.id),
     )
     return gift
 
 
 def _mark_gift_notifications_read(
-    db: Session, group_id: uuid.UUID, recipient_id: uuid.UUID
+    db: Session,
+    group_id: uuid.UUID,
+    recipient_id: uuid.UUID,
+    *,
+    gift_id: uuid.UUID | None = None,
 ) -> None:
     """Mark unread gift.pending notifications for this board/recipient as read."""
     for note in db.execute(
@@ -264,8 +269,45 @@ def _mark_gift_notifications_read(
             Notification.read_at.is_(None),
         )
     ).scalars():
-        if note.params.get("group_id") == str(group_id):
+        if gift_id is not None:
+            note_gift_id = note.params.get("gift_id")
+            if note_gift_id == str(gift_id) or (
+                not note_gift_id and note.params.get("group_id") == str(group_id)
+            ):
+                note.read_at = now()
+        elif note.params.get("group_id") == str(group_id):
             note.read_at = now()
+
+
+def remind_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
+    """Re-alert the board's Legend that a pending gift has been sent."""
+    gift = _gift_or_404(db, gift_id)
+    if gift.giver_user_id != actor:
+        raise ApiError(403, "Only the Spark who sent this gift can alert the Legend.")
+    if gift.status != "pending":
+        raise ApiError(409, "Only a pending gift can alert the Legend.")
+    group = db.get(CommunityGroup, gift.group_id)
+    giver = db.get(User, actor)
+    _mark_gift_notifications_read(db, gift.group_id, gift.recipient_user_id, gift_id=gift.id)
+    notify(
+        db,
+        gift.recipient_user_id,
+        "gift.pending",
+        board=group.name if group else "",
+        giver=giver.display_name if giver else "A Spark",
+        group_id=str(gift.group_id),
+        gift_id=str(gift.id),
+    )
+    audit.record(
+        db,
+        actor=actor,
+        action="gift.remind",
+        target_type="gift",
+        target_id=gift.id,
+        reason="Spark marked gift as sent and alerted the Legend",
+        metadata={"group": str(gift.group_id)},
+    )
+    return gift
 
 
 def _is_legend_system_owned(db: Session, user_id: uuid.UUID) -> bool:
@@ -408,7 +450,7 @@ def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
     )
     group = db.get(CommunityGroup, gift.group_id)
     notify(db, gift.giver_user_id, "gift.confirmed", board=group.name if group else "")
-    _mark_gift_notifications_read(db, gift.group_id, gift.recipient_user_id)
+    _mark_gift_notifications_read(db, gift.group_id, gift.recipient_user_id, gift_id=gift.id)
     # The gift is the Spark's welcome step: confirming it confirms their seat,
     # which may slide them inward (IGNITE+), advance their upline, and split the board.
     giver_position = db.execute(
@@ -500,7 +542,9 @@ def confirm_seat_and_sync_gift(
             metadata={"amount": pending_gift.amount},
         )
         notify(db, member_id, "gift.confirmed", board=group.name)
-        _mark_gift_notifications_read(db, group.id, pending_gift.recipient_user_id)
+        _mark_gift_notifications_read(
+            db, group.id, pending_gift.recipient_user_id, gift_id=pending_gift.id
+        )
     db.flush()
     _maybe_promote_spark_inward(db, group.id, member_id, actor=actor)
     maybe_advance_upline(db, member_id, actor=actor)

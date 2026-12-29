@@ -54,6 +54,7 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
           giver={giftNote.params.giver ?? "A new Spark"}
           boardName={giftNote.params.board ?? "your board"}
           groupId={giftNote.params.group_id ?? null}
+          giftId={giftNote.params.gift_id ?? null}
         />
       ) : null}
       {children}

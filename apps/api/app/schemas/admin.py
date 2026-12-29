@@ -106,6 +106,7 @@ class AdminMemberDetail(AdminMemberRow):
     country: str
     seat_index: int | None
     open_reports_about: int
+    created_by_admin: bool = False
     recent_status_events: list[StatusEventOut]
 
 
@@ -144,6 +145,17 @@ class AdminMemberCreate(RequestModel):
     level_code: str | None = Field(default=None, max_length=20)
     legend_group_id: uuid.UUID | None = None
     displace_existing_legend: bool = True
+    reason: Reason
+
+
+class AdminMemberUpdate(RequestModel):
+    display_name: DisplayName | None = None
+    username: Username | None = None
+    email: Email | None = None
+    password: Password | None = None
+    country: CountryCode | None = None
+    phone: str | None = Field(default=None, max_length=40)
+    whatsapp: str | None = Field(default=None, max_length=40)
     reason: Reason
 
 

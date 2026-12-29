@@ -39,6 +39,7 @@ from app.modules.board.gifting import (
     maybe_auto_split,
     maybe_offer_legend_upgrade,
     pending_upgrade_offer,
+    remind_gift,
     resolve_gift,
     split_board,
 )
@@ -760,6 +761,19 @@ def create_gift_route(body: GiftCreate, current: Member, db: Db) -> GiftOut:
     gift = create_gift(
         db, group_id=body.group_id, giver_user_id=current.user.id, actor=current.user.id
     )
+    db.commit()
+    db.refresh(gift)
+    return _gift_out(db, gift)
+
+
+@router.post(
+    "/gifts/{gift_id}/remind",
+    response_model=GiftOut,
+    operation_id="remindGift",
+    tags=["gifts"],
+)
+def remind_gift_route(gift_id: uuid.UUID, current: Member, db: Db) -> GiftOut:
+    gift = remind_gift(db, gift_id, current.user.id)
     db.commit()
     db.refresh(gift)
     return _gift_out(db, gift)

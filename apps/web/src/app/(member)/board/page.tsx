@@ -79,7 +79,7 @@ export default async function BoardPage({
       <div className="portrait-hidden mb-3 flex justify-end">
         <ShareBoardLink groupId={board.group.id} />
       </div>
-      <Board board={board} cards={cards} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={staff} />
+      <Board board={board} cards={cards} gifts={gifts?.items ?? []} chatHref="/chat" reviewTypes={types?.items ?? []} canOpenReviews={staff} />
       <ProgressionMeter seats={board.seats} />
       {staff ? <SplitBoardButton groupId={board.group.id} /> : null}
       <GiftLedger

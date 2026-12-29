@@ -7,6 +7,7 @@ import type { components } from "@/lib/api/schema";
 import type { BoardView, MemberCard, SeatStatus, SeatView } from "@/lib/api/types";
 
 type ReviewTypeOut = components["schemas"]["ReviewType"];
+type Gift = components["schemas"]["GiftOut"];
 import { ROLE_LABEL, STATUS_LABEL, branchTiers, legendSeat, shortName } from "@/lib/board";
 import { SeatCircle } from "./SeatCircle";
 import { SeatButton } from "./SeatButton";
@@ -20,6 +21,8 @@ type Props = {
   board: BoardView;
   /** Member cards the viewer may open, keyed by seat index. */
   cards: Partial<Record<number, MemberCard>>;
+  /** Gifts on this board, used to show the Spark's Gifted button in their seat card. */
+  gifts?: Gift[];
   chatHref: string;
   /** Latest live update, announced politely to screen readers and shown above the board. */
   announcement?: string | null;
@@ -45,7 +48,7 @@ function sampleSeat(status: SeatStatus): SeatView {
   };
 }
 
-export function Board({ board, cards, chatHref, announcement = null, reviewTypes = [], canOpenReviews = false }: Props) {
+export function Board({ board, cards, gifts = [], chatHref, announcement = null, reviewTypes = [], canOpenReviews = false }: Props) {
   const [view, setView] = useState<"tree" | "list">("tree");
   const [card, setCard] = useState<MemberCard | null>(null);
   const [cardSeat, setCardSeat] = useState<number | null>(null);
@@ -54,6 +57,9 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
   const legend = legendSeat(board.seats);
   const filled = board.seats.filter((s) => s.occupant).length;
   const mine = board.seats.find((s) => s.index === board.my_seat_index) ?? null;
+  const myGift = mine?.occupant
+    ? (gifts.find((g) => g.giver.member_id === mine.occupant?.member_id && g.status !== "resolved") ?? null)
+    : null;
   const iAmLegend = board.my_seat_index === 1;
   const count = (st: SeatStatus) => board.seats.filter((s) => s.status === st).length;
 
@@ -242,6 +248,7 @@ export function Board({ board, cards, chatHref, announcement = null, reviewTypes
         canConfirmSeat={iAmLegend}
         groupId={board.group.id}
         seatIndex={cardSeat}
+        myGift={myGift}
         onClose={() => {
           setCard(null);
           opener.current?.focus();

@@ -50,6 +50,10 @@ export default async function MemberDetailPage(props: PageProps<"/admin/members/
               <dt className="text-muted">Joined</dt>
               <dd className="font-semibold">{when(m.created_at)}</dd>
             </div>
+            <div>
+              <dt className="text-muted">Account origin</dt>
+              <dd className="font-semibold">{m.created_by_admin ? "Created by admin" : "Self-registered"}</dd>
+            </div>
           </dl>
         </Panel>
 
@@ -71,6 +75,55 @@ export default async function MemberDetailPage(props: PageProps<"/admin/members/
             <p className="text-muted">No changes recorded yet.</p>
           )}
         </Panel>
+
+        {admin && !self && m.created_by_admin ? (
+          <Panel title="Edit admin-created account" className="lg:col-span-2">
+            <p className="mb-3 text-sm text-muted">
+              Only accounts created by an administrator can have their credentials or contact details edited here. Leave password, phone, or WhatsApp blank to keep the current value.
+            </p>
+            <ActionForm
+              key={`${m.display_name}:${m.username}:${m.email}:${m.country}`}
+              method="PATCH"
+              path={`/api/v1/admin/members/${m.id}`}
+              submitLabel="Save changes"
+              done="Account credentials updated."
+              fields={[
+                { name: "display_name", label: "Display name", type: "text", required: true, defaultValue: m.display_name },
+                { name: "username", label: "Username", type: "text", required: true, defaultValue: m.username },
+                { name: "email", label: "Email", type: "email", required: true, defaultValue: m.email },
+                {
+                  name: "password",
+                  label: "New password (optional)",
+                  type: "password",
+                  placeholder: "Leave blank to keep current password",
+                  hint: "At least 12 characters. Signs out active sessions if changed.",
+                },
+                {
+                  name: "country",
+                  label: "Country code",
+                  type: "text",
+                  required: true,
+                  defaultValue: m.country,
+                  hint: "2-letter code, e.g. CM",
+                },
+                {
+                  name: "phone",
+                  label: "New phone (optional)",
+                  type: "text",
+                  placeholder: "Leave blank to keep current phone",
+                  hint: "Include country code or local format for the chosen country.",
+                },
+                {
+                  name: "whatsapp",
+                  label: "New WhatsApp (optional)",
+                  type: "text",
+                  placeholder: "Leave blank to keep current WhatsApp",
+                },
+                REASON,
+              ]}
+            />
+          </Panel>
+        ) : null}
 
         {admin && !self && !m.email_verified ? (
           <Panel title="Confirm account">

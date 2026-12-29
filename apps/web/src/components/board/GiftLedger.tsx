@@ -41,20 +41,36 @@ export function GiftLedger({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [disputing, setDisputing] = useState<string | null>(null);
   const [reason, setReason] = useState("");
 
-  async function run(action: () => Promise<{ error?: unknown }>) {
+  async function run(action: () => Promise<{ error?: unknown }>, okMessage?: string) {
     setBusy(true);
     setError(null);
+    setNotice(null);
     const { error: err } = await action();
     setBusy(false);
     if (err) setError(errorMessage(err));
-    else router.refresh();
+    else {
+      if (okMessage) setNotice(okMessage);
+      router.refresh();
+    }
   }
 
   const send = () =>
-    run(() => api.POST("/api/v1/gifts", { body: { group_id: group } }));
+    run(
+      () => api.POST("/api/v1/gifts", { body: { group_id: group } }),
+      "Legend alerted! Once they confirm receipt, everything updates automatically.",
+    );
+  const remind = (id: string) =>
+    run(
+      () =>
+        api.POST("/api/v1/gifts/{gift_id}/remind", {
+          params: { path: { gift_id: id } },
+        }),
+      "Legend alerted! Once they confirm receipt, everything updates automatically.",
+    );
   const confirm = (id: string) =>
     run(() => api.POST("/api/v1/gifts/{gift_id}/confirm", { params: { path: { gift_id: id } } }));
   const dispute = (id: string) =>
@@ -87,11 +103,21 @@ export function GiftLedger({
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-lg font-semibold tracking-tight">Gifts</h2>
         {isSpark ? (
-          <button type="button" disabled={busy || openGift !== undefined} onClick={() => void send()} className={buttonPrimary}>
-            {openGift ? "Gift recorded" : "Record gift"}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void (openGift ? remind(openGift.id) : send())}
+            className={buttonPrimary}
+          >
+            {openGift ? "Gifted · Alert Legend" : "Gifted"}
           </button>
         ) : null}
       </div>
+      {notice ? (
+        <p role="status" className="mt-2 rounded-2xl bg-success/10 px-4 py-3 text-sm font-medium text-success">
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="mt-2 rounded-2xl bg-declined/10 px-4 py-3 text-sm font-medium text-declined-text ring-1 ring-declined">
           {error}

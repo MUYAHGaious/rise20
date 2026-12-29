@@ -1411,6 +1411,49 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/gifts/{gift_id}/remind:
+    post:
+      operationId: remindGift
+      tags:
+      - gifts
+      summary: Spark alerts the Legend that their gift has been sent
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: gift_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id009
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '409':
+          description: Conflicts with the current state
+          content:
+            application/json:
+              schema: *id001
   /api/v1/gifts/{gift_id}/confirm:
     post:
       operationId: confirmGift
@@ -2817,6 +2860,54 @@ paths:
               schema: *id001
         '404':
           description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+    patch:
+      operationId: adminUpdateMember
+      tags:
+      - admin
+      summary: Edit an admin-created member account
+      description: '**Access:** Administrators.'
+      x-rise20-access: admin
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminMemberUpdate'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id013
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '403':
+          description: Signed in, but not allowed to do this
+          content:
+            application/json:
+              schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
           content:
             application/json:
               schema: *id001
@@ -4954,6 +5045,10 @@ components:
         open_reports_about:
           title: Open Reports About
           type: integer
+        created_by_admin:
+          default: false
+          title: Created By Admin
+          type: boolean
         recent_status_events:
           items:
             $ref: '#/components/schemas/StatusEventOut'
@@ -5058,6 +5153,71 @@ components:
       - group
       - created_at
       title: AdminMemberRow
+      type: object
+    AdminMemberUpdate:
+      additionalProperties: false
+      properties:
+        display_name:
+          anyOf:
+          - maxLength: 60
+            minLength: 1
+            pattern: ^[^\x00-\x1f\x7f<>]+$
+            type: string
+          - type: 'null'
+          default: null
+          title: Display Name
+        username:
+          anyOf:
+          - pattern: ^[A-Za-z0-9_]{3,30}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Username
+        email:
+          anyOf:
+          - maxLength: 254
+            pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+            type: string
+          - type: 'null'
+          default: null
+          title: Email
+        password:
+          anyOf:
+          - maxLength: 128
+            minLength: 12
+            type: string
+          - type: 'null'
+          default: null
+          title: Password
+        country:
+          anyOf:
+          - pattern: ^[A-Z]{2}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Country
+        phone:
+          anyOf:
+          - maxLength: 40
+            type: string
+          - type: 'null'
+          default: null
+          title: Phone
+        whatsapp:
+          anyOf:
+          - maxLength: 40
+            type: string
+          - type: 'null'
+          default: null
+          title: Whatsapp
+        reason:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          type: string
+      required:
+      - reason
+      title: AdminMemberUpdate
       type: object
     AdminOverview:
       properties:

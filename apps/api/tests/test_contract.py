@@ -30,7 +30,7 @@ MONEY_WORDS = re.compile(
 )
 # The gifting-board brief re-admits gifts and their amounts: the platform records
 # who gave what to whom, but still moves no money (no payments, wallets or balances).
-ALLOWED_MONEY_PATHS = re.compile(r"/gifts(/config|/\{gift_id\}/(confirm|dispute|resolve))?$")
+ALLOWED_MONEY_PATHS = re.compile(r"/gifts(/config|/\{gift_id\}/(confirm|dispute|remind|resolve))?$")
 ALLOWED_MONEY_FIELDS = {"amount", "entry_amounts", "gift_payment_hours", "advancement_hours"}
 
 

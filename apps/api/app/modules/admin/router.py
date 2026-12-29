@@ -109,6 +109,22 @@ def _member_row(db: Session, user: User) -> a.AdminMemberRow:
     )
 
 
+def _is_admin_created_member(db: Session, user_id: uuid.UUID) -> bool:
+    """True only when this account was created via the admin panel (`audit_log`)."""
+    return (
+        db.execute(
+            select(AuditLog.id)
+            .where(
+                AuditLog.action == "member.create",
+                AuditLog.target_type == "user",
+                AuditLog.target_id == str(user_id),
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
 def _member_detail(db: Session, user: User) -> a.AdminMemberDetail:
     row = _member_row(db, user)
     mine = seat_of(db, user.id)
@@ -131,6 +147,7 @@ def _member_detail(db: Session, user: User) -> a.AdminMemberDetail:
         country=user.country,
         seat_index=mine.seat_index if mine else None,
         open_reports_about=reports,
+        created_by_admin=_is_admin_created_member(db, user.id),
         recent_status_events=[
             a.StatusEventOut(
                 event_type=e.event_type,
@@ -376,6 +393,134 @@ def create_member(body: a.AdminMemberCreate, current: Admin, db: Db) -> a.AdminM
 )
 def get_member(member_id: uuid.UUID, current: Staff, db: Db) -> a.AdminMemberDetail:
     return _member_detail(db, _user_or_404(db, member_id))
+
+
+@router.patch(
+    "/members/{member_id}",
+    response_model=a.AdminMemberDetail,
+    operation_id="adminUpdateMember",
+)
+def update_member(
+    member_id: uuid.UUID, body: a.AdminMemberUpdate, current: Admin, db: Db
+) -> a.AdminMemberDetail:
+    """Edit credentials/details strictly for accounts created by an administrator."""
+    user = _user_or_404(db, member_id)
+    _require_outranks(current.user, user)
+    if not _is_admin_created_member(db, user.id):
+        raise ApiError(
+            403,
+            "Only accounts created by an administrator can have their credentials edited here.",
+        )
+
+    fields: dict[str, str] = {}
+    new_country = body.country if body.country is not None else user.country
+    new_username = body.username if body.username is not None else user.username
+    new_email = str(body.email).strip().lower() if body.email is not None else user.email.lower()
+
+    if (
+        body.email is not None
+        and new_email != user.email.lower()
+        and db.execute(
+            select(User.id).where(func.lower(User.email) == new_email, User.id != user.id)
+        ).scalar_one_or_none()
+        is not None
+    ):
+        fields["email"] = "An account already uses that email address."
+
+    if (
+        body.username is not None
+        and body.username.lower() != user.username.lower()
+        and db.execute(
+            select(User.id).where(
+                func.lower(User.username) == body.username.lower(), User.id != user.id
+            )
+        ).scalar_one_or_none()
+        is not None
+    ):
+        fields["username"] = "That username is taken. Try another."
+
+    if body.password is not None:
+        problem = password_problem(body.password, username=new_username, email=new_email)
+        if problem:
+            fields["password"] = problem
+
+    phone_e164: str | None = None
+    if body.phone is not None and body.phone.strip():
+        phone_e164 = normalise_phone(body.phone.strip(), new_country)
+        if phone_e164 is None:
+            fields["phone"] = "Enter a valid phone number, like +237 6XX XX XX XX."
+        else:
+            existing_phone = db.execute(
+                select(UserContact.user_id).where(
+                    UserContact.phone_lookup == lookup_hash(phone_e164, "phone"),
+                    UserContact.user_id != user.id,
+                )
+            ).scalar_one_or_none()
+            if existing_phone is not None:
+                fields["phone"] = "This phone number is already used by another account."
+
+    wa_e164: str | None = None
+    if body.whatsapp is not None and body.whatsapp.strip():
+        wa_e164 = normalise_phone(body.whatsapp.strip(), new_country)
+        if wa_e164 is None:
+            fields["whatsapp"] = "Enter a valid WhatsApp number, like +237 6XX XX XX XX."
+
+    if fields:
+        raise ApiError(422, "Some fields need attention.", fields=fields)
+
+    changed: list[str] = []
+    if body.display_name is not None and body.display_name.strip() != user.display_name:
+        user.display_name = body.display_name.strip()
+        changed.append("display_name")
+    if body.username is not None and body.username != user.username:
+        user.username = body.username
+        changed.append("username")
+    if body.email is not None and new_email != user.email.lower():
+        user.email = new_email
+        changed.append("email")
+    if body.country is not None and body.country != user.country:
+        user.country = body.country
+        changed.append("country")
+    if body.password is not None:
+        user.password_hash = hash_password(body.password)
+        revoke_all(db, user.id)
+        changed.append("password")
+
+    if phone_e164 is not None or wa_e164 is not None:
+        contact = db.get(UserContact, user.id)
+        if contact is None:
+            contact = UserContact(user_id=user.id)
+            db.add(contact)
+        if phone_e164 is not None:
+            contact.phone_ciphertext = encrypt(phone_e164)
+            contact.phone_lookup = lookup_hash(phone_e164, "phone")
+            changed.append("phone")
+        if wa_e164 is not None:
+            contact.whatsapp_ciphertext = encrypt(wa_e164)
+            changed.append("whatsapp")
+        contact.updated_at = now()
+
+    db.add(
+        StatusEvent(
+            subject_user_id=user.id,
+            event_type="member.credentials_updated",
+            old_status=None,
+            new_status=",".join(changed) if changed else "no_change",
+            actor_user_id=current.user.id,
+            reason=body.reason,
+        )
+    )
+    audit.record(
+        db,
+        actor=current.user.id,
+        action="member.credentials_updated",
+        target_type="user",
+        target_id=user.id,
+        reason=body.reason,
+        metadata={"fields": changed},
+    )
+    db.commit()
+    return _member_detail(db, user)
 
 
 @router.post(

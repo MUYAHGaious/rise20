@@ -10,6 +10,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { buttonPrimary } from "@/components/ui/layout";
 
 type ReviewType = components["schemas"]["ReviewType"];
+type Gift = components["schemas"]["GiftOut"];
 import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
 import { CrossIcon, LockIcon, MailIcon, MessageIcon, PhoneIcon } from "@/components/ui/icons";
 
@@ -55,6 +56,60 @@ function ConfirmSeatButton({
   );
 }
 
+/** The Spark's Gifted button: creates a gift or re-alerts the Legend to confirm receipt. */
+function MarkGiftedButton({
+  groupId,
+  existingGift,
+}: {
+  groupId: string;
+  existingGift: Gift | null;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function notifyLegend() {
+    setBusy(true);
+    setError(null);
+    const { error: err } =
+      existingGift && existingGift.status === "pending"
+        ? await api.POST("/api/v1/gifts/{gift_id}/remind", {
+            params: { path: { gift_id: existingGift.id } },
+          })
+        : await api.POST("/api/v1/gifts", { body: { group_id: groupId } });
+    setBusy(false);
+    if (err) {
+      setError(errorMessage(err));
+      return;
+    }
+    setSent(true);
+    router.refresh();
+  }
+
+  return (
+    <div className="mt-4">
+      <button type="button" disabled={busy} onClick={notifyLegend} className={`${buttonPrimary} w-full`}>
+        {busy ? "Alerting Legend…" : sent ? "Alert Legend again" : "Gifted"}
+      </button>
+      {sent ? (
+        <p role="status" className="mt-2 text-sm font-medium text-success">
+          Legend alerted! Once they confirm receipt, your seat will be confirmed automatically.
+        </p>
+      ) : existingGift?.status === "pending" ? (
+        <p className="mt-2 text-xs text-muted">
+          Tap Gifted once you have sent your gift to alert the Legend to confirm it.
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-muted">
+          Sent your gift to the Legend? Tap Gifted to alert them so they can confirm your seat.
+        </p>
+      )}
+      {error ? <p className="mt-2 text-sm text-declined-text">{error}</p> : null}
+    </div>
+  );
+}
+
 /**
  * Member information card (PRD §7.2). Native modal <dialog>: the browser traps
  * focus and Escape closes it. Below 600 px it sits at the bottom of the screen
@@ -69,6 +124,7 @@ export function MemberCardDialog({
   canConfirmSeat = false,
   groupId = null,
   seatIndex = null,
+  myGift = null,
 }: {
   card: MemberCard | null;
   onClose: () => void;
@@ -81,6 +137,8 @@ export function MemberCardDialog({
   groupId?: string | null;
   /** The seat index the card was opened from. */
   seatIndex?: number | null;
+  /** The viewer's own active gift on this board, if any. */
+  myGift?: Gift | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -179,6 +237,15 @@ export function MemberCardDialog({
               <LockIcon /> {card.display_name.split(" ")[0]} hasn’t shared contact details with you.
             </p>
           )}
+          {groupId !== null &&
+          card.member_id === viewerId &&
+          seatIndex !== null &&
+          seatIndex >= 8 &&
+          card.seat_status === "pending" &&
+          myGift?.status !== "confirmed" &&
+          myGift?.status !== "disputed" ? (
+            <MarkGiftedButton groupId={groupId} existingGift={myGift} />
+          ) : null}
           {canConfirmSeat && seatIndex !== null && card.seat_status === "pending" ? (
             <ConfirmSeatButton
               groupId={groupId}
