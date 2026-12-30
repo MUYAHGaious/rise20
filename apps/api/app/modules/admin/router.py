@@ -556,6 +556,8 @@ def set_member_status(
     user.account_status = body.status
     if body.status == "suspended":
         revoke_all(db, user.id)
+    elif body.status == "active":
+        user.system_owned_at = None
     db.add(
         StatusEvent(
             subject_user_id=user.id,
