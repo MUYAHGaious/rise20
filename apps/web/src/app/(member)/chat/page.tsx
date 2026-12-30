@@ -37,7 +37,7 @@ export default async function ChatPage() {
     <ChatRoom
       channelId={channel.id}
       channelName={channel.name}
-      me={{ member_id: me.id, display_name: me.display_name, initials: me.initials }}
+      me={{ member_id: me.id, display_name: me.display_name, initials: me.initials, avatar_url: me.avatar_url }}
       initial={page?.items ?? []}
       hasMore={page?.has_more ?? false}
       members={members}

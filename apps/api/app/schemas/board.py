@@ -140,6 +140,7 @@ class MemberCard(ResponseModel):
     display_name: str
     username: str
     initials: Initials
+    avatar_url: str | None = None
     role: Role | None
     level: LevelRef | None
     group: GroupRef | None

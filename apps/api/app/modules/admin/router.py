@@ -32,6 +32,7 @@ from app.db.models import (
     StatusReview,
     SupportRequest,
     User,
+    UserAvatar,
     UserContact,
 )
 from app.domain.board import seat
@@ -1840,6 +1841,10 @@ def decide_closure(
     contact = db.get(UserContact, user.id)
     if contact is not None:
         db.delete(contact)
+    avatar = db.get(UserAvatar, user.id)
+    if avatar is not None:
+        db.delete(avatar)
+    user.avatar_updated_at = None
     privacy = db.get(ProfilePrivacy, user.id)
     if privacy is not None:
         privacy.phone_visibility = privacy.whatsapp_visibility = privacy.email_visibility = (

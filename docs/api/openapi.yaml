@@ -595,6 +595,58 @@ paths:
           content:
             application/json:
               schema: *id001
+  /api/v1/me/avatar:
+    put:
+      operationId: uploadMyAvatar
+      tags:
+      - profile
+      summary: Upload or replace my profile picture
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvatarUploadRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id005
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
+        '422':
+          description: The request body or parameters are invalid
+          content:
+            application/json:
+              schema: *id001
+    delete:
+      operationId: deleteMyAvatar
+      tags:
+      - profile
+      summary: Remove my profile picture
+      description: '**Access:** Signed-in members.'
+      x-rise20-access: member
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id005
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema: *id001
   /api/v1/me/privacy:
     get:
       operationId: getPrivacy
@@ -1076,6 +1128,34 @@ paths:
           content:
             application/json:
               schema: *id001
+        '404':
+          description: Not found, or not visible to you
+          content:
+            application/json:
+              schema: *id001
+  /api/v1/members/{member_id}/avatar:
+    get:
+      operationId: getMemberAvatar
+      tags:
+      - members
+      summary: Member profile picture
+      description: '**Access:** Anyone.'
+      x-rise20-access: public
+      parameters:
+      - name: member_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Profile image
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
         '404':
           description: Not found, or not visible to you
           content:
@@ -5613,6 +5693,27 @@ components:
       - checked_at
       title: AuditVerification
       type: object
+    AvatarUploadRequest:
+      additionalProperties: false
+      description: Base64-encoded profile image (JPEG, PNG, or WebP, max 512 KB decoded).
+      properties:
+        content_type:
+          enum:
+          - image/jpeg
+          - image/png
+          - image/webp
+          title: Content Type
+          type: string
+        data_base64:
+          maxLength: 720000
+          minLength: 4
+          title: Data Base64
+          type: string
+      required:
+      - content_type
+      - data_base64
+      title: AvatarUploadRequest
+      type: object
     BlockCreate:
       additionalProperties: false
       properties:
@@ -6110,6 +6211,12 @@ components:
           minLength: 1
           title: Initials
           type: string
+        avatar_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Avatar Url
         level:
           anyOf:
           - $ref: '#/components/schemas/LevelRef'
@@ -6434,6 +6541,12 @@ components:
           minLength: 1
           title: Initials
           type: string
+        avatar_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Avatar Url
         role:
           $ref: '#/components/schemas/Role'
         seat_index:
@@ -6781,6 +6894,12 @@ components:
           minLength: 1
           title: Initials
           type: string
+        avatar_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Avatar Url
         email:
           title: Email
           type: string
@@ -6875,6 +6994,12 @@ components:
           minLength: 1
           title: Initials
           type: string
+        avatar_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Avatar Url
         role:
           anyOf:
           - $ref: '#/components/schemas/Role'
@@ -6975,6 +7100,12 @@ components:
           minLength: 1
           title: Initials
           type: string
+        avatar_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Avatar Url
       required:
       - member_id
       - display_name

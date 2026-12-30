@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import type { SeatView } from "@/lib/api/types";
 import { ROLE_LETTER } from "@/lib/board";
+import { AvatarImage } from "@/components/ui/AvatarImage";
 import { CheckIcon, ClockIcon, CrownIcon, CrossIcon } from "@/components/ui/icons";
 
 /**
@@ -80,7 +81,17 @@ export function SeatCircle({
           </svg>
         </>
       ) : null}
-      <span className="leading-none tracking-wide">{seat.occupant?.initials ?? ROLE_LETTER[seat.role]}</span>
+      <span className="grid size-full place-items-center overflow-hidden rounded-full">
+        {seat.occupant ? (
+          <AvatarImage
+            src={seat.occupant.avatar_url}
+            initials={seat.occupant.initials}
+            className="leading-none tracking-wide"
+          />
+        ) : (
+          <span className="leading-none tracking-wide">{ROLE_LETTER[seat.role]}</span>
+        )}
+      </span>
       {badge ? (
         <motion.span
           className={`absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full ring-2 ring-surface ${badge.className}`}

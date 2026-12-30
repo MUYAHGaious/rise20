@@ -22,7 +22,7 @@ export default async function MemberLayout({ children }: LayoutProps<"/">) {
     <AppShell
       base=""
       badges={{ chat: summary?.unread_chat ?? 0, notifications: summary?.unread_notifications ?? 0 }}
-      member={{ name: me.display_name, initials: me.initials }}
+      member={{ name: me.display_name, initials: me.initials, avatarUrl: me.avatar_url }}
       staff={isStaff(me.role)}
     >
       <LiveUpdates />

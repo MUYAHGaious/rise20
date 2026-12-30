@@ -12,6 +12,7 @@ import { buttonPrimary } from "@/components/ui/layout";
 type ReviewType = components["schemas"]["ReviewType"];
 type Gift = components["schemas"]["GiftOut"];
 import { ROLE_LABEL, STATUS_LABEL } from "@/lib/board";
+import { AvatarImage } from "@/components/ui/AvatarImage";
 import { CrossIcon, LockIcon, MailIcon, MessageIcon, PhoneIcon } from "@/components/ui/icons";
 
 /** The Legend's Confirm button: one tap seats the pending member for good. */
@@ -166,8 +167,8 @@ export function MemberCardDialog({
       {card ? (
         <motion.div key={card.member_id} initial={{ y: 28, scale: 0.97 }} animate={{ y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 32 }} className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="flex items-start gap-4">
-            <span className="grid size-16 shrink-0 place-items-center rounded-full border-[3px] border-gold bg-navy text-xl font-semibold text-gold-soft" aria-hidden="true">
-              {card.initials}
+            <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full border-[3px] border-gold bg-navy text-xl font-semibold text-gold-soft" aria-hidden="true">
+              <AvatarImage src={card.avatar_url} initials={card.initials} />
             </span>
             <div className="min-w-0 flex-1">
               <h2 id={titleId} className="font-display text-xl font-semibold leading-tight">

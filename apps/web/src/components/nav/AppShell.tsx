@@ -9,6 +9,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CrossIcon, MoreIcon, ShieldIcon } fr
 import { SignOutButton } from "./SignOutButton";
 import { navItems, type NavItem } from "./nav-items";
 import { Logo } from "@/components/brand/Logo";
+import { AvatarImage } from "@/components/ui/AvatarImage";
 import { LocaleSwitch } from "@/components/ui/LocaleSwitch";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
@@ -68,7 +69,7 @@ export function AppShell({
 }: {
   base: string;
   badges: Badges;
-  member: { name: string; initials: string };
+  member: { name: string; initials: string; avatarUrl?: string | null };
   /** Moderators and administrators also see a link to the admin console. */
   staff?: boolean;
   children: ReactNode;
@@ -166,8 +167,8 @@ export function AppShell({
           <ThemeToggle labels={themeLabels} />
         </div>
         <div className={`flex items-center gap-3 border-t border-line pt-4 ${collapsed ? "justify-center" : ""}`}>
-          <span className="gold-card grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold shadow-none" aria-hidden="true">
-            {member.initials}
+          <span className="gold-card grid size-10 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold shadow-none" aria-hidden="true">
+            <AvatarImage src={member.avatarUrl} initials={member.initials} />
           </span>
           {collapsed ? <span className="sr-only">{member.name}</span> : <span className="min-w-0 flex-1 truncate text-sm font-medium">{member.name}</span>}
           <SignOutButton compact />
@@ -182,8 +183,8 @@ export function AppShell({
             <LocaleSwitch />
             <ThemeToggle labels={themeLabels} />
           <SignOutButton compact />
-          <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center rounded-full text-sm font-bold shadow-none">
-            {member.initials}
+          <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center overflow-hidden rounded-full text-sm font-bold shadow-none">
+            <AvatarImage src={member.avatarUrl} initials={member.initials} />
             <span className="sr-only">, {t("profileOf", { name: member.name })}</span>
           </Link>
           </div>

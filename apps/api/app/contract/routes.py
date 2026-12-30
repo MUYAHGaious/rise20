@@ -288,6 +288,27 @@ ROUTES: tuple[RouteSpec, ...] = (
         errors=(401, 422),
     ),
     _r(
+        "put",
+        "/me/avatar",
+        "uploadMyAvatar",
+        "profile",
+        "Upload or replace my profile picture",
+        "member",
+        p.Me,
+        request=p.AvatarUploadRequest,
+        errors=(401, 422),
+    ),
+    _r(
+        "delete",
+        "/me/avatar",
+        "deleteMyAvatar",
+        "profile",
+        "Remove my profile picture",
+        "member",
+        p.Me,
+        errors=(401,),
+    ),
+    _r(
         "get",
         "/me/privacy",
         "getPrivacy",
@@ -461,6 +482,17 @@ ROUTES: tuple[RouteSpec, ...] = (
             "Shows only what the viewer may see. Phone, WhatsApp and email appear only if the "
             "member shared them with this viewer (PRD §7.2)."
         ),
+    ),
+    _r(
+        "get",
+        "/members/{member_id}/avatar",
+        "getMemberAvatar",
+        "members",
+        "Member profile picture",
+        "public",
+        None,
+        media_type="image/*",
+        errors=(404,),
     ),
     # ------------------------------------------------------------ board split (PRD §10, §24)
     _r(

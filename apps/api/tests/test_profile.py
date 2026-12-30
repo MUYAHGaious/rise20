@@ -98,3 +98,52 @@ def test_closure_can_be_requested_once(api: Api) -> None:
 def test_signed_out_visitors_get_401(api: Api) -> None:
     assert api.client.get("/api/v1/me").status_code == 401
     assert api.client.get("/api/v1/me/privacy").status_code == 401
+
+
+def test_member_can_upload_view_and_remove_profile_picture(api: Api) -> None:
+    import base64
+
+    member = register_and_verify(api)
+    sign_in(api, member)
+    me = api.client.get("/api/v1/me").json()
+    member_id = me["id"]
+    assert me["avatar_url"] is None
+    assert api.client.get(f"/api/v1/members/{member_id}/avatar").status_code == 404
+
+    # Bytes masquerading as PNG are rejected.
+    bad = api.client.put(
+        "/api/v1/me/avatar",
+        json={
+            "content_type": "image/png",
+            "data_base64": base64.b64encode(b"not a real png").decode(),
+        },
+    )
+    assert bad.status_code == 422
+
+    # Valid 1x1 PNG uploads cleanly and serves back with nosniff.
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+    uploaded = api.client.put(
+        "/api/v1/me/avatar",
+        json={"content_type": "image/png", "data_base64": base64.b64encode(png).decode()},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    avatar_url = uploaded.json()["avatar_url"]
+    assert isinstance(avatar_url, str)
+    assert avatar_url.startswith(f"/api/v1/members/{member_id}/avatar?v=")
+
+    served = api.client.get(avatar_url)
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/png"
+    assert served.headers["x-content-type-options"] == "nosniff"
+    assert served.content == png
+
+    card = api.client.get(f"/api/v1/members/{member_id}/public-profile")
+    assert card.status_code == 200
+    assert card.json()["avatar_url"] == avatar_url
+
+    removed = api.client.delete("/api/v1/me/avatar")
+    assert removed.status_code == 200
+    assert removed.json()["avatar_url"] is None
+    assert api.client.get(f"/api/v1/members/{member_id}/avatar").status_code == 404

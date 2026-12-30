@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.db.models import CommunityLevel, User, UserContact
 from app.domain.initials import initials
 from app.modules.board.gifting import confirmed_downline_count
-from app.modules.common import member_ref
+from app.modules.common import avatar_url, member_ref
 from app.schemas.common import LevelRef
 from app.schemas.profile import Me
 from app.security.crypto import decrypt
@@ -29,6 +29,7 @@ def me_view(db: Session, user: User) -> Me:
         username=user.username,
         display_name=user.display_name,
         initials=initials(user.display_name),
+        avatar_url=avatar_url(user),
         email=user.email,
         email_verified=user.email_verified_at is not None,
         country=user.country,

@@ -20,7 +20,7 @@ from app.db.models import (
 )
 from app.domain.initials import initials
 from app.errors import ApiError
-from app.modules.common import decode_cursor, encode_cursor
+from app.modules.common import avatar_url, decode_cursor, encode_cursor
 from app.schemas.common import CursorQuery, LevelRef
 from app.schemas.community import (
     AnnouncementOut,
@@ -260,6 +260,7 @@ def search_directory(
                 member_id=user.id,
                 display_name=user.display_name,
                 initials=initials(user.display_name),
+                avatar_url=avatar_url(user),
                 level=LevelRef(code=lvl.code, display_name=lvl.display_name) if lvl else None,
                 country=user.country if privacy.country_visibility == "members" else None,
             )

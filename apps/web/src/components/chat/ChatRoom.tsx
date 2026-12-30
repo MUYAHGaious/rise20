@@ -4,6 +4,7 @@ import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { MemberRef, MessageOut } from "@/lib/api/types";
 import { api, errorMessage } from "@/lib/api/client";
+import { AvatarImage } from "@/components/ui/AvatarImage";
 import { formatWhen } from "@/components/ui/layout";
 import { CrossIcon, FlagIcon, LockIcon, SendIcon } from "@/components/ui/icons";
 
@@ -186,8 +187,8 @@ export function ChatRoom({
                 ) : null}
                 <article className={`group flex items-end gap-2.5 ${mine ? "flex-row-reverse" : ""}`}>
                   {mine ? null : (
-                    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-navy text-xs font-bold text-gold-soft ring-2 ring-gold/70">
-                      {m.sender.initials}
+                    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-navy text-xs font-bold text-gold-soft ring-2 ring-gold/70">
+                      <AvatarImage src={m.sender.avatar_url} initials={m.sender.initials} />
                     </span>
                   )}
                   <div className={`max-w-[78%] px-4 py-2.5 ${mine ? "rounded-[1.25rem] rounded-br-md bg-navy text-white" : "rounded-[1.25rem] rounded-bl-md bg-ink"}`}>

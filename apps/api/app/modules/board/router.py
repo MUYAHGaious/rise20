@@ -4,6 +4,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from fastapi.responses import Response
 from sqlalchemy import and_, func, or_, select
 
 from app import audit
@@ -22,6 +23,7 @@ from app.db.models import (
     StatusEvent,
     StatusReview,
     User,
+    UserAvatar,
 )
 from app.domain.board import seat
 from app.domain.initials import initials
@@ -196,6 +198,29 @@ def list_members(group_id: uuid.UUID, current: Member, db: Db) -> GroupMemberLis
 )
 def get_member_card(member_id: uuid.UUID, current: Member, db: Db) -> MemberCard:
     return member_card(db, current.user, member_id)
+
+
+@router.get(
+    "/members/{member_id}/avatar",
+    operation_id="getMemberAvatar",
+    tags=["members"],
+    response_class=Response,
+)
+def get_member_avatar(member_id: uuid.UUID, db: Db) -> Response:
+    user = db.get(User, member_id)
+    if user is None or user.account_status == "closed":
+        raise ApiError(404, "No profile picture.")
+    avatar = db.get(UserAvatar, member_id)
+    if avatar is None:
+        raise ApiError(404, "No profile picture.")
+    return Response(
+        content=avatar.data,
+        media_type=avatar.content_type,
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # ---------------------------------------------------------------- journey and dashboard

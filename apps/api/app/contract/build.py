@@ -99,6 +99,11 @@ def _operation(route: RouteSpec, refs: Refs) -> dict[str, Any]:
             "description": "Event stream",
             "content": {"text/event-stream": {"schema": {"type": "string"}}},
         }
+    elif route.media_type.startswith("image/"):
+        responses[str(route.status)] = {
+            "description": "Profile image",
+            "content": {route.media_type: {"schema": {"type": "string", "format": "binary"}}},
+        }
     elif route.response is None:
         responses[str(route.status)] = {"description": "Done"}
     else:

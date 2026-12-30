@@ -24,7 +24,7 @@ from app.db.models import (
 from app.domain.board import seat
 from app.domain.initials import initials
 from app.errors import ApiError
-from app.modules.common import group_ref, member_ref, users_by_id
+from app.modules.common import avatar_url, group_ref, member_ref, users_by_id
 from app.modules.notifications.service import notify
 from app.schemas.board import (
     BoardView,
@@ -361,6 +361,7 @@ def member_card(db: Session, viewer: User, target_id: uuid.UUID) -> MemberCard:
         display_name=target.display_name,
         username=target.username,
         initials=initials(target.display_name),
+        avatar_url=avatar_url(target),
         role=seat(target_seat.seat_index).role if target_seat else None,
         level={"code": level.code, "display_name": level.display_name} if level else None,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
         group=group_ref(db, group) if group else None,

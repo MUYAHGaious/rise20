@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field
 
@@ -32,6 +33,7 @@ class Me(ResponseModel):
     username: str
     display_name: str
     initials: Initials
+    avatar_url: str | None = None
     email: str
     email_verified: bool
     country: str
@@ -62,6 +64,13 @@ class UpdateProfileRequest(RequestModel):
     whatsapp: PhoneNumber | None = None
     locale: Locale | None = None
     auto_join_next_board: bool | None = None
+
+
+class AvatarUploadRequest(RequestModel):
+    """Base64-encoded profile image (JPEG, PNG, or WebP, max 512 KB decoded)."""
+
+    content_type: Literal["image/jpeg", "image/png", "image/webp"]
+    data_base64: str = Field(min_length=4, max_length=720_000)
 
 
 class PrivacySettings(ResponseModel):

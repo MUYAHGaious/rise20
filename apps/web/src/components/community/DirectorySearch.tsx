@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { components } from "@/lib/api/schema";
 import { api } from "@/lib/api/client";
+import { AvatarImage } from "@/components/ui/AvatarImage";
 import { inputClass } from "@/components/ui/layout";
 
 type Entry = components["schemas"]["DirectoryEntry"];
@@ -31,8 +32,8 @@ export function DirectorySearch({ initial }: { initial: Entry[] }) {
         <ul className="grid gap-3" aria-live="polite">
           {items.map((m) => (
             <li key={m.member_id} className="flex items-center gap-3">
-              <span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-2 border-gold/70 bg-navy text-sm font-bold text-gold-soft">
-                {m.initials}
+              <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-gold/70 bg-navy text-sm font-bold text-gold-soft">
+                <AvatarImage src={m.avatar_url} initials={m.initials} />
               </span>
               <div>
                 <p className="font-medium">{m.display_name}</p>

@@ -72,6 +72,7 @@ class User(Base):
     locale: Mapped[str] = mapped_column(String(5), server_default="en")
     auto_join_next_board: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     system_owned_at: Mapped[Timestamp | None]
+    avatar_updated_at: Mapped[Timestamp | None]
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[CreatedAt]
     closed_at: Mapped[Timestamp | None]
@@ -97,6 +98,26 @@ class UserContact(Base):
     phone_lookup: Mapped[bytes | None] = mapped_column(LargeBinary(32))
     """Keyed hash of the phone number; unique, so one number belongs to one account."""
     whatsapp_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
+    updated_at: Mapped[CreatedAt]
+
+
+class UserAvatar(Base):
+    """Member profile picture bytes (JPEG, PNG, or WebP, up to 512 KB)."""
+
+    __tablename__ = "user_avatar"
+    __table_args__ = (
+        CheckConstraint(
+            "content_type IN ('image/jpeg', 'image/png', 'image/webp')",
+            name="content_type",
+        ),
+        CheckConstraint("octet_length(data) BETWEEN 1 AND 524288", name="size"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(_USER_FK, ondelete="CASCADE"), primary_key=True
+    )
+    content_type: Mapped[str] = mapped_column(String(32))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
     updated_at: Mapped[CreatedAt]
 
 

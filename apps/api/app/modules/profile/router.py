@@ -1,5 +1,7 @@
 """The signed-in member's own profile, privacy, preferences and account closure."""
 
+import base64
+import binascii
 from typing import Final
 
 from fastapi import APIRouter
@@ -11,11 +13,13 @@ from app.db.models import (
     ConsentEvent,
     NotificationPreference,
     ProfilePrivacy,
+    UserAvatar,
     UserContact,
 )
 from app.errors import ApiError
 from app.modules.profile.views import me_view
 from app.schemas.profile import (
+    AvatarUploadRequest,
     ClosureRequestCreate,
     ClosureRequestOut,
     ConsentHistory,
@@ -122,6 +126,78 @@ def update_me(body: UpdateProfileRequest, current: Member, db: Db) -> Me:
     user.updated_at = now()
     db.commit()
     return me_view(db, user)
+
+
+_MAX_AVATAR_BYTES: Final = 512 * 1024
+
+
+def _decode_avatar(content_type: str, data_base64: str) -> bytes:
+    try:
+        raw = base64.b64decode(data_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ApiError(
+            422,
+            "That image couldn't be read.",
+            fields={"data_base64": "Upload a valid JPEG, PNG, or WebP image."},
+        ) from exc
+    if not raw or len(raw) > _MAX_AVATAR_BYTES:
+        raise ApiError(
+            422,
+            "Image must be 512 KB or smaller.",
+            fields={"data_base64": "Choose a smaller image (512 KB max)."},
+        )
+    valid = (
+        (content_type == "image/jpeg" and raw.startswith(b"\xff\xd8\xff"))
+        or (content_type == "image/png" and raw.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (
+            content_type == "image/webp"
+            and len(raw) >= 12
+            and raw[:4] == b"RIFF"
+            and raw[8:12] == b"WEBP"
+        )
+    )
+    if not valid:
+        raise ApiError(
+            422,
+            "Upload a valid JPEG, PNG, or WebP image.",
+            fields={"data_base64": "Unsupported or corrupt image file."},
+        )
+    return raw
+
+
+@router.put("/avatar", response_model=Me, operation_id="uploadMyAvatar")
+def upload_my_avatar(body: AvatarUploadRequest, current: Member, db: Db) -> Me:
+    raw = _decode_avatar(body.content_type, body.data_base64)
+    stamp = now()
+    existing = db.get(UserAvatar, current.user.id)
+    if existing is None:
+        db.add(
+            UserAvatar(
+                user_id=current.user.id,
+                content_type=body.content_type,
+                data=raw,
+                updated_at=stamp,
+            )
+        )
+    else:
+        existing.content_type = body.content_type
+        existing.data = raw
+        existing.updated_at = stamp
+    current.user.avatar_updated_at = stamp
+    current.user.updated_at = stamp
+    db.commit()
+    return me_view(db, current.user)
+
+
+@router.delete("/avatar", response_model=Me, operation_id="deleteMyAvatar")
+def delete_my_avatar(current: Member, db: Db) -> Me:
+    existing = db.get(UserAvatar, current.user.id)
+    if existing is not None:
+        db.delete(existing)
+    current.user.avatar_updated_at = None
+    current.user.updated_at = now()
+    db.commit()
+    return me_view(db, current.user)
 
 
 def _privacy(db: Db, user_id: object) -> ProfilePrivacy:

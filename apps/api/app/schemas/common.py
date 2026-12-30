@@ -96,6 +96,7 @@ class MemberRef(ResponseModel):
     member_id: uuid.UUID
     display_name: str
     initials: Initials
+    avatar_url: str | None = None
 
 
 class CursorQuery(RequestModel):

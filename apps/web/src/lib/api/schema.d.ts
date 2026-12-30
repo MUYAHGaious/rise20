@@ -406,6 +406,30 @@ export interface paths {
         patch: operations["updateMe"];
         trace?: never;
     };
+    "/api/v1/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload or replace my profile picture
+         * @description **Access:** Signed-in members.
+         */
+        put: operations["uploadMyAvatar"];
+        post?: never;
+        /**
+         * Remove my profile picture
+         * @description **Access:** Signed-in members.
+         */
+        delete: operations["deleteMyAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/privacy": {
         parameters: {
             query?: never;
@@ -690,6 +714,26 @@ export interface paths {
          *     **Access:** Signed-in members.
          */
         get: operations["getMemberCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{member_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Member profile picture
+         * @description **Access:** Anyone.
+         */
+        get: operations["getMemberAvatar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2665,6 +2709,19 @@ export interface components {
              */
             checked_at: string;
         };
+        /**
+         * AvatarUploadRequest
+         * @description Base64-encoded profile image (JPEG, PNG, or WebP, max 512 KB decoded).
+         */
+        AvatarUploadRequest: {
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "image/jpeg" | "image/png" | "image/webp";
+            /** Data Base64 */
+            data_base64: string;
+        };
         /** BlockCreate */
         BlockCreate: {
             /**
@@ -2934,6 +2991,11 @@ export interface components {
             display_name: string;
             /** Initials */
             initials: string;
+            /**
+             * Avatar Url
+             * @default null
+             */
+            avatar_url?: string | null;
             level: components["schemas"]["LevelRef"] | null;
             /** Country */
             country: string | null;
@@ -3108,6 +3170,11 @@ export interface components {
             display_name: string;
             /** Initials */
             initials: string;
+            /**
+             * Avatar Url
+             * @default null
+             */
+            avatar_url?: string | null;
             role: components["schemas"]["Role"];
             /** Seat Index */
             seat_index: number;
@@ -3315,6 +3382,11 @@ export interface components {
             display_name: string;
             /** Initials */
             initials: string;
+            /**
+             * Avatar Url
+             * @default null
+             */
+            avatar_url?: string | null;
             /** Email */
             email: string;
             /** Email Verified */
@@ -3371,6 +3443,11 @@ export interface components {
             username: string;
             /** Initials */
             initials: string;
+            /**
+             * Avatar Url
+             * @default null
+             */
+            avatar_url?: string | null;
             role: components["schemas"]["Role"] | null;
             level: components["schemas"]["LevelRef"] | null;
             group: components["schemas"]["GroupRef"] | null;
@@ -3426,6 +3503,11 @@ export interface components {
             display_name: string;
             /** Initials */
             initials: string;
+            /**
+             * Avatar Url
+             * @default null
+             */
+            avatar_url?: string | null;
         };
         /** MemberRoleChange */
         MemberRoleChange: {
@@ -5063,6 +5145,77 @@ export interface operations {
             };
         };
     };
+    uploadMyAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body or parameters are invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteMyAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getPrivacy: {
         parameters: {
             query?: never;
@@ -5647,6 +5800,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMemberAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Profile image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
                 };
             };
             /** @description Not found, or not visible to you */

@@ -16,9 +16,20 @@ from app.schemas.common import GroupRef, LevelRef, MemberRef
 FORMER_MEMBER: Final = "Former member"
 
 
+def avatar_url(user: User) -> str | None:
+    if user.account_status == "closed" or user.avatar_updated_at is None:
+        return None
+    return f"/api/v1/members/{user.id}/avatar?v={int(user.avatar_updated_at.timestamp())}"
+
+
 def member_ref(user: User) -> MemberRef:
     name = FORMER_MEMBER if user.account_status == "closed" else user.display_name
-    return MemberRef(member_id=user.id, display_name=name, initials=initials(name))
+    return MemberRef(
+        member_id=user.id,
+        display_name=name,
+        initials=initials(name),
+        avatar_url=avatar_url(user),
+    )
 
 
 def group_ref(db: Session, group: CommunityGroup) -> GroupRef:
