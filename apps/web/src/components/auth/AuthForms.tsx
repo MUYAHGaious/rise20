@@ -81,10 +81,16 @@ function ErrorSummary({ errors, message }: { errors: Errors; message?: string | 
   const count = Object.keys(errors).length;
   const text = message ?? (count === 0 ? null : count === 1 ? "Fix the field marked below, then try again." : `Fix the ${count} fields marked below, then try again.`);
   if (!text) return null;
+  const showSupport = /support|can’t sign in|can't sign in|already has an account/i.test(text);
   return (
-    <p role="alert" className="rounded-2xl bg-declined/10 px-4 py-3 text-sm font-medium text-declined-text ring-1 ring-declined">
-      {text}
-    </p>
+    <div role="alert" className="rounded-2xl bg-declined/10 px-4 py-3 text-sm font-medium text-declined-text ring-1 ring-declined">
+      <p>{text}</p>
+      {showSupport ? (
+        <Link href="/support" className="mt-1.5 inline-block font-semibold underline underline-offset-4">
+          Contact support →
+        </Link>
+      ) : null}
+    </div>
   );
 }
 

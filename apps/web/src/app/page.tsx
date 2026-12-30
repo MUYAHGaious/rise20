@@ -35,6 +35,9 @@ export default async function WelcomePage() {
         <div className="flex items-center gap-2">
           <LocaleSwitch />
           <ThemeToggle labels={{ toDark: tc("themeToDark"), toLight: tc("themeToLight") }} />
+          <Link href="/support" className="hidden min-h-11 items-center rounded-full px-4 text-sm font-semibold text-muted hover:bg-ink hover:text-fg sm:inline-flex">
+            {t("support")}
+          </Link>
           <Link href="/sign-in" className="hidden min-h-11 items-center rounded-full px-4 font-semibold text-fg hover:bg-ink sm:inline-flex">
             {t("signIn")}
           </Link>

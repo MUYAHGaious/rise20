@@ -44,6 +44,12 @@ export function AuthFrame({
           <p className="mt-1 mb-8 text-center text-muted">{intro}</p>
           {children}
           <p className="mt-8 text-center text-muted">{footer}</p>
+          <p className="mt-4 text-center text-sm text-muted">
+            Having trouble with your account?{" "}
+            <Link href="/support" className="font-semibold text-accent underline-offset-4 hover:underline">
+              Contact support
+            </Link>
+          </p>
         </div>
       </main>
 
