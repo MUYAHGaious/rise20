@@ -5,6 +5,8 @@ import Link from "next/link";
 import { AnimatePresence, MotionConfig, motion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
+import { SignOutButton } from "@/components/nav/SignOutButton";
+import { AvatarImage } from "@/components/ui/AvatarImage";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { LocaleSwitch } from "@/components/ui/LocaleSwitch";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -59,6 +61,9 @@ const LEVELS = [
 
 export type LandingCopy = {
   signIn: string;
+  dashboard: string;
+  myBoard: string;
+  admin: string;
   create: string;
   support: string;
   terms: string;
@@ -66,6 +71,13 @@ export type LandingCopy = {
   rules: string;
   themeToDark: string;
   themeToLight: string;
+};
+
+export type LandingMember = {
+  name: string;
+  initials: string;
+  avatarUrl?: string | null;
+  staff: boolean;
 };
 
 const SCROLL_BEATS = [
@@ -83,7 +95,13 @@ const SCROLL_BEATS = [
   },
 ] as const;
 
-export function LandingExperience({ copy }: { copy: LandingCopy }) {
+export function LandingExperience({
+  copy,
+  member = null,
+}: {
+  copy: LandingCopy;
+  member?: LandingMember | null;
+}) {
   const heroRef = useRef<HTMLElement>(null);
   const photoRef = useRef<HTMLElement>(null);
   const sculptureScrollRef = useRef(0);
@@ -154,13 +172,38 @@ export function LandingExperience({ copy }: { copy: LandingCopy }) {
             <div className="flex items-center gap-2">
               <LocaleSwitch />
               <ThemeToggle labels={{ toDark: copy.themeToDark, toLight: copy.themeToLight }} />
-              <Link
-                href="/sign-in"
-                data-haptic
-                className="hidden min-h-11 items-center rounded-full px-4 text-sm font-semibold text-fg transition-colors hover:bg-ink sm:inline-flex"
-              >
-                {copy.signIn}
-              </Link>
+              {member ? (
+                <>
+                  {member.staff ? (
+                    <Link
+                      href="/admin"
+                      data-haptic
+                      className="hidden min-h-11 items-center rounded-full px-3.5 text-sm font-semibold text-fg transition-colors hover:bg-ink sm:inline-flex"
+                    >
+                      {copy.admin}
+                    </Link>
+                  ) : null}
+                  <Link
+                    href="/home"
+                    data-haptic
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-navy pr-4 pl-1.5 text-sm font-semibold text-white transition-colors hover:bg-navy-2"
+                  >
+                    <span className="gold-card grid size-8 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-bold shadow-none">
+                      <AvatarImage src={member.avatarUrl} initials={member.initials} />
+                    </span>
+                    <span>{copy.dashboard}</span>
+                  </Link>
+                  <SignOutButton compact />
+                </>
+              ) : (
+                <Link
+                  href="/sign-in"
+                  data-haptic
+                  className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-fg transition-colors hover:bg-ink"
+                >
+                  {copy.signIn}
+                </Link>
+              )}
             </div>
           </div>
         </header>
@@ -187,12 +230,25 @@ export function LandingExperience({ copy }: { copy: LandingCopy }) {
                     A quiet, structured gifting circle designed for clarity, speed, and real human trust.
                   </p>
                   <div className="mt-8 flex flex-wrap items-center gap-3">
-                    <Link href="/register" data-haptic className={`${buttonPrimary} px-8`}>
-                      {copy.create}
-                    </Link>
-                    <Link href="/sign-in" data-haptic className={`${buttonSecondary} px-7`}>
-                      {copy.signIn}
-                    </Link>
+                    {member ? (
+                      <>
+                        <Link href="/home" data-haptic className={`${buttonPrimary} px-8`}>
+                          {copy.dashboard}
+                        </Link>
+                        <Link href="/board" data-haptic className={`${buttonSecondary} px-7`}>
+                          {copy.myBoard}
+                        </Link>
+                      </>
+                    ) : (
+                      <>
+                        <Link href="/register" data-haptic className={`${buttonPrimary} px-8`}>
+                          {copy.create}
+                        </Link>
+                        <Link href="/sign-in" data-haptic className={`${buttonSecondary} px-7`}>
+                          {copy.signIn}
+                        </Link>
+                      </>
+                    )}
                   </div>
 
                   {/* Live scroll-beat indicator paired with the 3D choreography */}
@@ -447,11 +503,11 @@ export function LandingExperience({ copy }: { copy: LandingCopy }) {
               </motion.div>
               <div className="flex flex-wrap gap-3">
                 <Link
-                  href="/register"
+                  href={member ? "/home" : "/register"}
                   data-haptic
                   className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-gold px-8 font-semibold text-on-gold transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-gold-soft active:scale-[0.97]"
                 >
-                  {copy.create}
+                  {member ? copy.dashboard : copy.create}
                 </Link>
                 <Link
                   href="/support"

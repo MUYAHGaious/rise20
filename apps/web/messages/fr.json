@@ -29,6 +29,9 @@
   "status": { "open": "Place libre", "pending": "En attente", "confirmed": "Confirmé", "declined": "Refusé" },
   "welcome": {
     "signIn": "Se connecter",
+    "dashboard": "Tableau de bord",
+    "myBoard": "Mon tableau",
+    "admin": "Admin",
     "title": "Votre communauté, organisée autour des personnes.",
     "lead": "Rejoignez un tableau de quinze membres, suivez votre parcours sur cinq niveaux et restez proche des membres qui vous entourent.",
     "create": "Créer un compte",

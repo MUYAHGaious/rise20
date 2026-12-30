@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
 import { SeatCircle } from "@/components/board/SeatCircle";
 import { ROLE_LABEL, branchTiers, legendSeat, shortName } from "@/lib/board";
-import { serverApi } from "@/lib/api/server";
+import { getOptionalMember, isStaff, serverApi } from "@/lib/api/server";
 import type { SeatView } from "@/lib/api/types";
 
 export const metadata: Metadata = { title: "Board" };
@@ -13,9 +13,12 @@ export const metadata: Metadata = { title: "Board" };
 export default async function PublicBoardPage(props: PageProps<"/board/[id]">) {
   const { id } = await props.params;
   const api = await serverApi();
-  const { data: board } = await api.GET("/api/v1/boards/{group_id}", {
-    params: { path: { group_id: id } },
-  });
+  const [{ data: board }, me] = await Promise.all([
+    api.GET("/api/v1/boards/{group_id}", {
+      params: { path: { group_id: id } },
+    }),
+    getOptionalMember(),
+  ]);
   if (!board) notFound();
 
   // The public seats carry everything a visitor may see; `review` is member-only.
@@ -72,12 +75,33 @@ export default async function PublicBoardPage(props: PageProps<"/board/[id]">) {
               {board.group.level.display_name} level
             </p>
           </div>
-          <Link
-            href="/sign-in"
-            className="inline-flex min-h-11 items-center rounded-full bg-navy px-5 text-sm font-semibold text-white hover:opacity-90"
-          >
-            Join RISE 20
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {me ? (
+              <>
+                {isStaff(me.role) ? (
+                  <Link
+                    href={`/admin/boards/${id}`}
+                    className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-4 text-sm font-semibold text-fg hover:bg-ink"
+                  >
+                    Manage board
+                  </Link>
+                ) : null}
+                <Link
+                  href="/home"
+                  className="inline-flex min-h-11 items-center rounded-full bg-navy px-5 text-sm font-semibold text-white hover:opacity-90"
+                >
+                  Dashboard
+                </Link>
+              </>
+            ) : (
+              <Link
+                href="/sign-in"
+                className="inline-flex min-h-11 items-center rounded-full bg-navy px-5 text-sm font-semibold text-white hover:opacity-90"
+              >
+                Join RISE 20
+              </Link>
+            )}
+          </div>
         </div>
         <div className="mt-5">
           <div className="flex items-baseline justify-between text-sm">
@@ -116,9 +140,15 @@ export default async function PublicBoardPage(props: PageProps<"/board/[id]">) {
 
       <p className="text-center text-sm text-muted">
         RISE 20 — fill it, split it, move up.{" "}
-        <Link href="/register" className="font-semibold text-accent underline-offset-4 hover:underline">
-          Get an invitation and join
-        </Link>
+        {me ? (
+          <Link href={`/board?group=${id}`} className="font-semibold text-accent underline-offset-4 hover:underline">
+            Open in My Board
+          </Link>
+        ) : (
+          <Link href="/register" className="font-semibold text-accent underline-offset-4 hover:underline">
+            Get an invitation and join
+          </Link>
+        )}
       </p>
     </main>
   );

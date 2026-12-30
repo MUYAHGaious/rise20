@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
+import { getOptionalMember } from "@/lib/api/server";
 
 /**
  * Terms, privacy notice and community rules. The text here is a draft outline
@@ -40,25 +41,29 @@ const DOCS = {
 
 type Doc = keyof typeof DOCS;
 
-export function generateStaticParams() {
-  return Object.keys(DOCS).map((doc) => ({ doc }));
-}
-
 export async function generateMetadata(props: PageProps<"/legal/[doc]">): Promise<Metadata> {
   const { doc } = await props.params;
   return { title: doc in DOCS ? DOCS[doc as Doc].title : "Not found" };
 }
 
 export default async function LegalPage(props: PageProps<"/legal/[doc]">) {
-  const { doc } = await props.params;
+  const [{ doc }, me] = await Promise.all([props.params, getOptionalMember()]);
   if (!(doc in DOCS)) notFound();
   const { title, sections } = DOCS[doc as Doc];
   return (
     <>
       <main className="mx-auto w-full max-w-2xl px-5 py-6">
-        <Link href="/" className="inline-block">
-          <Logo size={38} />
-        </Link>
+        <header className="flex items-center justify-between gap-3">
+          <Link href={me ? "/home" : "/"} className="inline-block">
+            <Logo size={38} />
+          </Link>
+          <Link
+            href={me ? "/home" : "/sign-in"}
+            className="inline-flex min-h-11 items-center rounded-full bg-navy px-5 text-sm font-semibold text-white hover:bg-navy-2"
+          >
+            {me ? "Dashboard" : "Sign in"}
+          </Link>
+        </header>
         <article className="mt-10">
           <p className="mb-4 w-fit rounded-full bg-gold px-3 py-1 text-sm font-semibold text-on-gold">Draft, pending legal review</p>
           <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>

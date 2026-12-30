@@ -31,10 +31,21 @@ export function AdminShell({ admin, name, role, children }: { admin: boolean; na
       <nav aria-label="Administration" className="border-b border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0 lg:p-4">
         <div className="flex items-center justify-between gap-3 px-4 pt-4 lg:px-2 lg:pt-0 lg:pb-5">
           <div>
-            <Logo size={32} />
+            <Link href="/home" className="inline-block">
+              <Logo size={32} />
+            </Link>
             <p className="mt-1 pl-0.5 text-sm text-muted">Administration</p>
           </div>
-          <ThemeToggle labels={{ toDark: "Switch to dark theme", toLight: "Switch to light theme" }} />
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/home"
+              className="inline-flex min-h-10 items-center rounded-full px-3 text-sm font-medium text-muted hover:bg-ink hover:text-fg lg:hidden"
+            >
+              Home
+            </Link>
+            <ThemeToggle labels={{ toDark: "Switch to dark theme", toLight: "Switch to light theme" }} />
+            <SignOutButton compact className="lg:hidden" />
+          </div>
         </div>
         <ul className="flex gap-1 overflow-x-auto px-3 py-2 lg:grid lg:overflow-visible lg:px-0 lg:py-0">
           {items.map((s) => (

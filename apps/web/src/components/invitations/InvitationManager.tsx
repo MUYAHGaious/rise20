@@ -68,7 +68,7 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Invite someone to join</h1>
             <p className="mt-2 max-w-md text-muted">Create a link, copy it and send it. It works once and expires 6 hours after you create it.</p>
           </div>
-          <LottiePlayer name="deliver-message" loop className="hidden h-28 w-48 shrink-0 sm:block" />
+          <LottiePlayer name="deliver-message" loop className="h-20 w-32 shrink-0 sm:h-28 sm:w-48" />
         </div>
 
         {fresh ? (

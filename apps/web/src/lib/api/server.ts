@@ -18,6 +18,17 @@ export async function serverApi() {
   });
 }
 
+/** The signed-in member, or null when signed out/unverified. Never redirects. */
+export async function getOptionalMember(): Promise<Me | null> {
+  try {
+    const api = await serverApi();
+    const { data } = await api.GET("/api/v1/me");
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The signed-in member, or a redirect to sign-in. */
 export async function requireMember(): Promise<{ api: Awaited<ReturnType<typeof serverApi>>; me: Me }> {
   const api = await serverApi();

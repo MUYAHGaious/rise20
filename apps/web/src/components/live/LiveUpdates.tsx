@@ -31,12 +31,22 @@ export function LiveUpdates() {
       });
       source.addEventListener("signed_out", () => {
         source?.close();
-        router.push("/sign-in");
+        window.location.assign("/sign-in?notice=expired");
       });
-      // EventSource gives up after an error response; reconnect ourselves with a delay.
+      // EventSource gives up after an error response; check if the session expired before retrying.
       source.onerror = () => {
         source?.close();
-        retry = setTimeout(connect, 5000);
+        void fetch("/api/v1/me", { credentials: "same-origin" })
+          .then((res) => {
+            if (res.status === 401) {
+              window.location.assign("/sign-in?notice=expired");
+              return;
+            }
+            retry = setTimeout(connect, 5000);
+          })
+          .catch(() => {
+            retry = setTimeout(connect, 5000);
+          });
       };
     }
 

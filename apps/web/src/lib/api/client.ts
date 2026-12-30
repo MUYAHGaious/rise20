@@ -13,6 +13,32 @@ import type { components, paths } from "./schema";
  */
 const DEVICE_KEY = "rise20.device";
 
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/sign-in",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/support",
+  "/board-map",
+]);
+
+function isPublicPath(pathname: string): boolean {
+  return (
+    PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/board/") ||
+    pathname.startsWith("/legal/")
+  );
+}
+
+function redirectIfSessionExpired(requestUrl: string, status: number): void {
+  if (status !== 401 || typeof window === "undefined") return;
+  if (requestUrl.includes("/api/v1/auth/")) return;
+  if (isPublicPath(window.location.pathname)) return;
+  window.location.assign("/sign-in?notice=expired");
+}
+
 const deviceMarker: Middleware = {
   onRequest({ request }) {
     try {
@@ -23,7 +49,7 @@ const deviceMarker: Middleware = {
     }
     return request;
   },
-  onResponse({ response }) {
+  onResponse({ request, response }) {
     const marker = response.headers.get("X-Rise20-Device");
     if (marker) {
       try {
@@ -32,6 +58,7 @@ const deviceMarker: Middleware = {
         /* storage unavailable */
       }
     }
+    redirectIfSessionExpired(request.url, response.status);
     return response;
   },
 };
@@ -67,6 +94,7 @@ export async function callApi(method: string, path: string, body?: unknown): Pro
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  redirectIfSessionExpired(path, response.status);
   const text = await response.text();
   let data: unknown = null;
   try {

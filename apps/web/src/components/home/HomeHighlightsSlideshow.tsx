@@ -80,8 +80,8 @@ export function HomeHighlightsSlideshow() {
               {current.cta} <ChevronRightIcon size={15} />
             </Link>
           </div>
-          <div className="hidden shrink-0 items-center justify-center sm:flex">
-            <LottiePlayer name={current.lottie} loop className="size-24" />
+          <div className="flex shrink-0 items-center justify-center">
+            <LottiePlayer name={current.lottie} loop className="size-16 sm:size-24" />
           </div>
         </motion.div>
       </AnimatePresence>

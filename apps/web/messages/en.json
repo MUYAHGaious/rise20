@@ -29,6 +29,9 @@
   "status": { "open": "Open position", "pending": "Pending", "confirmed": "Confirmed", "declined": "Declined" },
   "welcome": {
     "signIn": "Sign in",
+    "dashboard": "Dashboard",
+    "myBoard": "My Board",
+    "admin": "Admin",
     "title": "Your community, organised around people.",
     "lead": "Join a board of fifteen, follow your journey through five levels, and stay close to the members around you.",
     "create": "Create an account",

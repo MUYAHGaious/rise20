@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AuthFrame } from "@/components/auth/AuthFrame";
 import { ForgotPasswordForm } from "@/components/auth/AuthForms";
+import { getOptionalMember } from "@/lib/api/server";
 
 export const metadata: Metadata = { title: "Forgot password" };
 
-export default function ForgotPasswordPage() {
+export default async function ForgotPasswordPage() {
+  if (await getOptionalMember()) redirect("/home");
   return (
     <AuthFrame
       title="Forgot your password?"

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { buttonPrimary, hintClass, inputClass, labelClass } from "@/components/ui/layout";
 import { api, errorCode, errorMessage, fieldErrors } from "@/lib/api/client";
@@ -107,10 +106,13 @@ function Done({ title, text, children }: { title: string; text: string; children
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export function SignInForm({ notice }: { notice?: string }) {
-  const router = useRouter();
   const [errors, setErrors] = useState<Errors>({});
   const [message, setMessage] = useState<string | null>(
-    notice === "verify" ? "Confirm your email address first. Check your inbox for the link." : null,
+    notice === "verify"
+      ? "Confirm your email address first. Check your inbox for the link."
+      : notice === "expired"
+        ? "Your session expired. Sign in again to continue."
+        : null,
   );
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
@@ -137,8 +139,8 @@ export function SignInForm({ notice }: { notice?: string }) {
           setUnverifiedEmail(errorCode(error) === "email_not_verified" && identifier.includes("@") ? identifier : null);
           return;
         }
-        router.push("/home");
-        router.refresh();
+        // Hard reload guarantees every server-rendered route sees the fresh session cookie.
+        window.location.assign("/home");
       }}
       className="grid gap-4"
     >

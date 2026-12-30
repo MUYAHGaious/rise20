@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AuthFrame } from "@/components/auth/AuthFrame";
 import { SignInForm } from "@/components/auth/AuthForms";
+import { getOptionalMember } from "@/lib/api/server";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage(props: PageProps<"/sign-in">) {
+  if (await getOptionalMember()) redirect("/home");
   const params = await props.searchParams;
   const notice = typeof params.notice === "string" ? params.notice : undefined;
   const t = await getTranslations("auth");

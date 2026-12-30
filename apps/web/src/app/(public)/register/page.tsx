@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AuthFrame } from "@/components/auth/AuthFrame";
 import { RegisterForm } from "@/components/auth/AuthForms";
-import { serverApi } from "@/lib/api/server";
+import { getOptionalMember, serverApi } from "@/lib/api/server";
 
 export const metadata: Metadata = { title: "Create an account" };
 
 /** Sign-up is by invitation: the form appears only for a valid, unused, unexpired link. */
 export default async function RegisterPage(props: PageProps<"/register">) {
+  if (await getOptionalMember()) redirect("/home");
   const t = await getTranslations("auth");
   const params = await props.searchParams;
   const token = typeof params.token === "string" ? params.token : null;

@@ -1,12 +1,10 @@
 "use client";
 
 import { SignOut } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api/client";
 
 export function SignOutButton({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -15,8 +13,8 @@ export function SignOutButton({ compact = false, className = "" }: { compact?: b
       onClick={async () => {
         setBusy(true);
         await api.POST("/api/v1/auth/logout");
-        router.push("/sign-in");
-        router.refresh();
+        // Hard reload clears all Next.js client Router Cache so Back / `/` never shows stale signed-in state.
+        window.location.assign("/sign-in");
       }}
       aria-label={compact ? "Sign out" : undefined}
       title={compact ? "Sign out" : undefined}

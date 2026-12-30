@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Logo } from "@/components/brand/Logo";
+import { getOptionalMember } from "@/lib/api/server";
 
 export const metadata: Metadata = { title: "Board split map" };
 
@@ -49,9 +52,21 @@ const RULES: { from: string; to: string }[] = [
   { from: "Spark seats 8–15", to: "start open on each new board" },
 ];
 
-export default function BoardMapPage() {
+export default async function BoardMapPage() {
+  const me = await getOptionalMember();
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <main className="mx-auto max-w-3xl px-4 py-8">
+      <header className="mb-8 flex items-center justify-between gap-3">
+        <Link href={me ? "/home" : "/"} className="w-fit">
+          <Logo size={34} />
+        </Link>
+        <Link
+          href={me ? "/home" : "/sign-in"}
+          className="inline-flex min-h-11 items-center rounded-full bg-navy px-5 text-sm font-semibold text-white hover:bg-navy-2"
+        >
+          {me ? "Dashboard" : "Sign in"}
+        </Link>
+      </header>
       <h1 className="text-2xl font-bold text-fg">Board split map</h1>
       <p className="mt-1 text-sm text-muted">
         The same layout as the live board, landscape, with every seat number. Legend in the

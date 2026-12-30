@@ -107,7 +107,11 @@ export function AppShell({
         }`}
       >
         <div className={`mb-8 flex items-center ${collapsed ? "justify-center" : "justify-between pl-2"}`}>
-          {collapsed ? null : <Logo size={34} />}
+          {collapsed ? null : (
+            <Link href={`${base}/home`} className="shrink-0">
+              <Logo size={34} />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => storeCollapsed(!collapsed)}
@@ -178,7 +182,9 @@ export function AppShell({
       <div className="min-w-0 flex-1">
         {/* Phone: slim top bar with the wordmark and the member's avatar */}
         <header className="flex items-center justify-between px-5 pt-4 lg:hidden">
-          <Logo size={34} />
+          <Link href={`${base}/home`} className="shrink-0">
+            <Logo size={34} />
+          </Link>
           <div className="flex items-center gap-2">
             <LocaleSwitch />
             <ThemeToggle labels={themeLabels} />

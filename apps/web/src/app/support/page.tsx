@@ -60,7 +60,7 @@ export default async function SupportPage() {
         <PageHeader
           title="Support"
           intro="Answers to common questions, or send us a message."
-          action={<LottiePlayer name="security-shield" loop className="hidden size-20 shrink-0 sm:block" />}
+          action={<LottiePlayer name="security-shield" loop className="size-14 shrink-0 sm:size-20" />}
         />
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Help centre">
@@ -115,7 +115,7 @@ export default async function SupportPage() {
         <PageHeader
           title="Support"
           intro="Having trouble signing in, signing up, or using your account? Send us a message and we’ll reply by email."
-          action={<LottiePlayer name="security-shield" loop className="hidden size-20 shrink-0 sm:block" />}
+          action={<LottiePlayer name="security-shield" loop className="size-14 shrink-0 sm:size-20" />}
         />
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Contact support">
