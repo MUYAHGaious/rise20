@@ -1,15 +1,14 @@
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BoardArt } from "@/components/brand/BoardArt";
 import { Logo } from "@/components/brand/Logo";
 import { LocaleSwitch } from "@/components/ui/LocaleSwitch";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useTranslations } from "next-intl";
 
 /**
- * Sign-in and registration: a split screen. The form sits directly on the page
- * on the left; a flat navy panel with the board drawing fills the right half
- * on wide screens and is left out on phones.
+ * Sign-in and registration: clean editorial split screen. Minimal form on the
+ * left; full-bleed community photography with dark scrim on the right.
  */
 export function AuthFrame({
   title,
@@ -29,10 +28,10 @@ export function AuthFrame({
   const t = useTranslations("common");
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
-      <main className="flex flex-col px-5 py-5 sm:px-10 lg:px-16">
+      <main className="flex flex-col bg-[var(--page)] px-5 py-5 sm:px-10 lg:px-16">
         <header className="flex items-center justify-between gap-3">
           <Link href="/" className="w-fit">
-            <Logo size={36} />
+            <Logo size={34} />
           </Link>
           <div className="flex items-center gap-2">
             <LocaleSwitch />
@@ -41,7 +40,7 @@ export function AuthFrame({
         </header>
         <div className="mx-auto my-auto w-full max-w-sm py-10">
           <h1 className="text-center font-display text-3xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-1 mb-8 text-center text-muted">{intro}</p>
+          <p className="mt-1.5 mb-8 text-center text-muted">{intro}</p>
           {children}
           <p className="mt-8 text-center text-muted">{footer}</p>
           <p className="mt-4 text-center text-sm text-muted">
@@ -53,12 +52,20 @@ export function AuthFrame({
         </div>
       </main>
 
-      <aside className="hidden flex-col justify-between bg-navy p-12 text-white lg:flex xl:p-16">
-        <div className="max-w-md">
-          <p className="font-display text-3xl leading-tight font-bold tracking-tight xl:text-4xl">{panelTitle}</p>
-          <p className="mt-3 text-lg text-white/80">{panelText}</p>
+      <aside className="relative hidden overflow-hidden bg-navy lg:flex lg:flex-col lg:justify-end">
+        <img
+          src="/images/community-warmth.webp"
+          alt="Members of the RISE 20 community smiling together"
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-[#070c17]/52" />
+        <div className="relative z-10 p-12 text-white xl:p-16">
+          <p className="text-xs font-semibold tracking-[0.2em] text-gold-soft uppercase">RISE 20</p>
+          <p className="mt-3 max-w-md font-display text-3xl leading-tight font-bold tracking-tight xl:text-4xl">
+            {panelTitle}
+          </p>
+          <p className="mt-3 max-w-md text-lg text-white/80">{panelText}</p>
         </div>
-        <BoardArt className="w-full max-w-lg self-center" />
       </aside>
     </div>
   );

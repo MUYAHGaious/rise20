@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { Emblem, LEVEL_EMBLEM, type EmblemName } from "@/components/brand/Emblem";
+import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
+import { HomeHighlightsSlideshow } from "@/components/home/HomeHighlightsSlideshow";
 import { InteractiveJourney } from "@/components/journey/InteractiveJourney";
 import { Card, formatWhen } from "@/components/ui/layout";
 import { BellIcon, BoardIcon, ChatIcon, ChevronRightIcon, CheckIcon, CommunityIcon, InviteIcon, ShieldIcon, UserIcon } from "@/components/ui/icons";
@@ -16,25 +17,6 @@ const SHORTCUTS = [
   { href: "/invitations", label: "scInvite", icon: InviteIcon },
   { href: "/profile", label: "scProfile", icon: UserIcon },
 ] as const;
-
-const NOTE_EMBLEM: Record<string, EmblemName> = {
-  "review.confirmed": "confirmed",
-  "review.declined": "bell",
-  "group.assigned": "star",
-  "level.updated": "ascend",
-  announcement: "bell",
-  "security.new_sign_in": "bell",
-  "invitation.used": "star",
-  "gift.pending": "star",
-  "gift.confirmed": "confirmed",
-  "board.completed": "summit",
-  "board.split": "ascend",
-  "board.upgrade_offer": "star",
-  "board.auto_joined": "ascend",
-  "account.system_owned": "bell",
-  "seat.promoted_inward": "ascend",
-  "board.legend_system_owned": "bell",
-};
 
 export default async function HomePage() {
   const t = await getTranslations("home");
@@ -137,6 +119,8 @@ export default async function HomePage() {
       </div>
 
       <div className="grid content-start gap-6">
+        <HomeHighlightsSlideshow />
+
         {boardList.length > 1 || pendingOffer ? (
           <section aria-label="Your active boards" className="grid gap-2 border-t border-line pt-5">
             <h2 className="font-display text-lg font-semibold tracking-tight">Your boards</h2>
@@ -208,14 +192,17 @@ export default async function HomePage() {
 
         <Card title={t("activity")}>
           {notes && notes.items.length > 0 ? (
-            <ul className="grid gap-4">
+            <ul className="divide-y divide-line">
               {notes.items.map((n) => (
-                <li key={n.id} className="flex items-start gap-3">
-                  <Emblem name={NOTE_EMBLEM[n.event_type] ?? "bell"} size={44} dim={n.read} />
+                <li key={n.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                  <span
+                    aria-hidden="true"
+                    className={`mt-2 size-2 shrink-0 rounded-full ${n.read ? "bg-line-strong/40" : "bg-gold"}`}
+                  />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium leading-snug">{n.title}</span>
-                    <span className="block text-sm text-muted">{n.body}</span>
-                    <time dateTime={n.created_at} className="text-sm text-muted">
+                    <span className="block text-sm font-semibold leading-snug">{n.title}</span>
+                    <span className="mt-0.5 block text-sm text-muted">{n.body}</span>
+                    <time dateTime={n.created_at} className="mt-0.5 block text-xs text-muted">
                       {formatWhen(n.created_at)}
                     </time>
                   </span>

@@ -13,7 +13,7 @@ export function LottiePlayer({
   className = "",
   label,
 }: {
-  name: "trophy" | "medal";
+  name: "trophy" | "medal" | "loader" | "constellation" | "welcome";
   loop?: boolean;
   className?: string;
   label?: string;

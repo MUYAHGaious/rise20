@@ -194,10 +194,10 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Phone and tablet: a flat bottom bar with four destinations plus More */}
+      {/* Phone and tablet: a frosted bottom bar with four destinations plus More */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-surface/90 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
       >
         <ul className="grid grid-cols-5">
           {items

@@ -1,0 +1,21 @@
+{
+  "name": "RISE 20",
+  "short_name": "RISE 20",
+  "description": "A structured member gifting community.",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#0D1729",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

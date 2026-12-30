@@ -7,56 +7,56 @@
 @theme {
   /* Light, institutional theme: white surfaces, navy as the strong colour, gold as accent.
      Contrast on white: fg 16.6:1, muted 5.9:1, accent 5.4:1, line-strong 3.5:1. */
-  --color-navy: #101b30;
-  --color-on-gold: #101b30;
-  --color-navy-2: #22344d;
-  --color-fg: #101b30;
-  --color-ink: #eef2f8;
-  --color-ink-deep: #e6ebf4;
+  --color-navy: #0d1729;
+  --color-on-gold: #0d1729;
+  --color-navy-2: #1c2c4a;
+  --color-fg: #0d1729;
+  --color-ink: #f2efe8;
+  --color-ink-deep: #e8e3d8;
   --color-panel: #ffffff;
-  --color-panel-raised: #f1f4fa;
+  --color-panel-raised: #f6f4ef;
   --color-surface: #ffffff;
-  --color-line: #e1e7f0;
-  --color-line-strong: #7c8ca8;
-  --color-gold: #e7c16f;
-  --color-gold-soft: #f3dca8;
-  --color-accent: #8a6417;
-  --color-text: #101b30;
-  --color-muted: #56657f;
+  --color-line: #e6e2d8;
+  --color-line-strong: #7a8394;
+  --color-gold: #d9b15f;
+  --color-gold-soft: #f2ddb0;
+  --color-accent: #8c6314;
+  --color-text: #0d1729;
+  --color-muted: #586070;
   --color-pending: #b7791f;
   --color-declined: #dc2626;
   --color-declined-text: #b91c1c;
-  --color-open: #7c8ca8;
+  --color-open: #8c93a0;
   --color-success: #047857;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-sora), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
 
   --radius-card: 1.5rem;
 }
 
 :root {
   color-scheme: light;
-  --page: #f4f6fb;
+  --page: #faf9f6;
 }
 
 /* Dark theme: the same tokens, re-valued. Chosen by the member; see ThemeToggle. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0c1424;
-  --color-navy: #2c4b7e;
-  --color-navy-2: #38609f;
-  --color-fg: #ffffff;
-  --color-text: #ffffff;
-  --color-ink: #101b30;
-  --color-ink-deep: #0b1220;
-  --color-panel: #18263f;
-  --color-panel-raised: #22344d;
-  --color-surface: #18263f;
-  --color-line: #2b405d;
-  --color-line-strong: #6b819f;
-  --color-accent: #e7c16f;
-  --color-muted: #a9b9d0;
+  --page: #070c17;
+  --color-navy: #294678;
+  --color-navy-2: #365a96;
+  --color-fg: #f8f7f4;
+  --color-text: #f8f7f4;
+  --color-ink: #0f1829;
+  --color-ink-deep: #070c17;
+  --color-panel: #0f1829;
+  --color-panel-raised: #17233a;
+  --color-surface: #0f1829;
+  --color-line: #1e2c45;
+  --color-line-strong: #687c9c;
+  --color-accent: #e8c36b;
+  --color-muted: #9eb0c9;
   --color-pending: #f5b942;
   --color-declined: #f87171;
   --color-declined-text: #ff8a80;
@@ -192,8 +192,8 @@ body {
   from { transform: translateY(-8px) scale(0.96); }
   to { transform: none; }
 }
-.seat-in { animation: seat-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-.seat-pop { animation: seat-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.seat-in { animation: seat-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.seat-pop { animation: seat-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* The board is always landscape. On a portrait phone the whole stage is
    turned sideways and fills the screen; the Back link returns to the app.
@@ -235,14 +235,13 @@ body {
 @media (orientation: landscape) {
   .board-wheel { width: min(640px, 100%); margin-inline: auto; }
 }
-.seat-ping { animation: seat-ping 1.8s ease-out infinite; }
-.line-in { stroke-opacity: 0.6; animation: line-in 0.5s ease-out both; }
-.live-dot { animation: live-dot 1.6s ease-in-out infinite; }
-@keyframes emblem-glow {
-  0%, 100% { filter: drop-shadow(0 6px 8px rgb(16 27 48 / 0.3)); }
-  50% { filter: drop-shadow(0 0 14px rgb(231 193 111 / 0.95)); }
+.seat-ping { animation: none; opacity: 0.45; }
+.line-in { stroke-opacity: 0.6; animation: line-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.live-dot { animation: none; }
+.emblem-glow { animation: none; }
+html {
+  scroll-behavior: smooth;
 }
-.emblem-glow { animation: emblem-glow 1.6s ease-in-out 0.4s 2 both; }
 @keyframes skeleton {
   50% { opacity: 0.45; }
 }

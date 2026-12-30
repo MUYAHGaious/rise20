@@ -24,7 +24,7 @@ export default async function JourneyPage() {
                 You are at <span className="font-semibold text-accent">{current.display_name}</span>.{" "}
               </>
             ) : null}
-            Level changes are made by the RISE 20 team and appear in your history below.
+            Level advances happen automatically as you receive 4 confirmed gifts as a Legend and join the next board. Every change appears in your history below.
           </p>
         </Card>
         <Card title="History">

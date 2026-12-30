@@ -33,9 +33,9 @@ export function Card({
 }
 
 export const buttonPrimary =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-navy px-6 font-semibold text-white hover:bg-navy-2 disabled:opacity-60";
+  "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-navy px-6 font-semibold text-white transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-navy-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0";
 export const buttonSecondary =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line-strong px-6 font-semibold text-fg hover:bg-panel-raised";
+  "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full border border-line-strong px-6 font-semibold text-fg transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-panel-raised active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0";
 export const inputClass =
   "block min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-base text-fg placeholder:text-muted/70 aria-[invalid=true]:border-declined";
 export const labelClass = "mb-1.5 block text-sm font-medium text-fg";
