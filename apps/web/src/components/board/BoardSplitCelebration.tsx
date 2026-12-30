@@ -30,7 +30,6 @@ export function BoardSplitCelebration({
   oldBoard,
   newBoard,
   newLevel,
-  newLevelCode,
   oldRole,
   newRole,
   branch,

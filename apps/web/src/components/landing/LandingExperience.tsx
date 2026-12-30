@@ -68,24 +68,53 @@ export type LandingCopy = {
   themeToLight: string;
 };
 
+const SCROLL_BEATS = [
+  {
+    label: "01 · Five rising levels",
+    caption: "Scroll to zoom inside the circle.",
+  },
+  {
+    label: "02 · Fifteen rolling seats",
+    caption: "Every seat orbits and advances in real time.",
+  },
+  {
+    label: "03 · Half splits forward",
+    caption: "Full halves split cleanly into the next board.",
+  },
+] as const;
+
 export function LandingExperience({ copy }: { copy: LandingCopy }) {
   const heroRef = useRef<HTMLElement>(null);
   const photoRef = useRef<HTMLElement>(null);
+  const sculptureScrollRef = useRef(0);
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [beat, setBeat] = useState<0 | 1 | 2>(0);
+  const [hintHidden, setHintHidden] = useState(false);
 
   const { scrollYProgress: heroScroll } = useScroll({
     target: heroRef,
-    offset: ["start start", "end start"],
+    offset: ["start start", "end end"],
   });
-  const sculptureY = useTransform(heroScroll, [0, 1], [0, -56]);
-  const heroTextY = useTransform(heroScroll, [0, 1], [0, 28]);
+  const heroTextY = useTransform(heroScroll, [0, 1], [0, -18]);
+  const barScale = useTransform(heroScroll, [0, 1], [0.18, 1]);
 
   const { scrollYProgress: photoScroll } = useScroll({
     target: photoRef,
     offset: ["start end", "end start"],
   });
   const photoY = useTransform(photoScroll, [0, 1], ["-8%", "8%"]);
+
+  useEffect(() => {
+    const sync = (v: number) => {
+      sculptureScrollRef.current = v;
+      const nextBeat: 0 | 1 | 2 = v >= 0.68 ? 2 : v >= 0.33 ? 1 : 0;
+      setBeat((prev) => (prev === nextBeat ? prev : nextBeat));
+      if (v > 0.1) setHintHidden(true);
+    };
+    sync(heroScroll.get());
+    return heroScroll.on("change", sync);
+  }, [heroScroll]);
 
   useEffect(() => {
     if (paused) return;
@@ -137,46 +166,94 @@ export function LandingExperience({ copy }: { copy: LandingCopy }) {
         </header>
 
         <main id="main">
-          {/* 1. Minimalist 3D Hero */}
-          <section
-            ref={heroRef}
-            className="mx-auto grid min-h-[82svh] w-full max-w-6xl items-center gap-8 px-5 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6 lg:px-8 lg:py-16"
-          >
-            <motion.div
-              style={{ y: heroTextY }}
-              initial={{ opacity: 0, y: 22 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.75, ease: EASE }}
-              className="max-w-xl"
-            >
-              <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">
-                Five levels · Fifteen seats
-              </p>
-              <h1 className="mt-4 font-display text-[clamp(2.5rem,6vw,4.6rem)] leading-[1.02] font-bold tracking-[-0.03em] text-fg">
-                People move forward together.
-              </h1>
-              <p className="mt-5 max-w-md text-lg leading-relaxed text-muted">
-                A quiet, structured gifting circle designed for clarity, speed, and real human trust.
-              </p>
-              <div className="mt-9 flex flex-wrap items-center gap-3">
-                <Link href="/register" data-haptic className={`${buttonPrimary} px-8`}>
-                  {copy.create}
-                </Link>
-                <Link href="/sign-in" data-haptic className={`${buttonSecondary} px-7`}>
-                  {copy.signIn}
-                </Link>
-              </div>
-            </motion.div>
+          {/* 1. Sticky Scroll-Choreographed 3D Hero */}
+          <section ref={heroRef} className="relative min-h-[170svh] lg:min-h-[210svh]">
+            <div className="sticky top-[4.5rem] flex min-h-[calc(100svh-4.5rem)] items-center overflow-hidden">
+              <div className="mx-auto grid w-full max-w-6xl items-center gap-6 px-5 py-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8 lg:px-8 lg:py-12">
+                <motion.div
+                  style={{ y: heroTextY }}
+                  initial={{ opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.75, ease: EASE }}
+                  className="max-w-xl"
+                >
+                  <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">
+                    Five levels · Fifteen seats
+                  </p>
+                  <h1 className="mt-4 font-display text-[clamp(2.4rem,5.8vw,4.6rem)] leading-[1.02] font-bold tracking-[-0.03em] text-fg">
+                    People move forward together.
+                  </h1>
+                  <p className="mt-5 max-w-md text-lg leading-relaxed text-muted">
+                    A quiet, structured gifting circle designed for clarity, speed, and real human trust.
+                  </p>
+                  <div className="mt-8 flex flex-wrap items-center gap-3">
+                    <Link href="/register" data-haptic className={`${buttonPrimary} px-8`}>
+                      {copy.create}
+                    </Link>
+                    <Link href="/sign-in" data-haptic className={`${buttonSecondary} px-7`}>
+                      {copy.signIn}
+                    </Link>
+                  </div>
 
-            <motion.div
-              style={{ y: sculptureY }}
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 1, ease: EASE, delay: 0.1 }}
-              className="relative mx-auto aspect-square w-full max-w-[30rem]"
-            >
-              <HeroSculpture3D />
-            </motion.div>
+                  {/* Live scroll-beat indicator paired with the 3D choreography */}
+                  <div className="mt-8 max-w-sm border-t border-line pt-4">
+                    <div className="flex items-center gap-2" aria-hidden="true">
+                      {SCROLL_BEATS.map((b, i) => (
+                        <span
+                          key={b.label}
+                          className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                            beat >= i ? "bg-gold" : "bg-line-strong/30"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="mt-2.5 h-11">
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={beat}
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -6 }}
+                          transition={{ duration: 0.28, ease: EASE }}
+                        >
+                          <p className="text-xs font-semibold tracking-[0.14em] text-accent uppercase">
+                            {SCROLL_BEATS[beat].label}
+                          </p>
+                          <p className="mt-0.5 text-sm text-muted">{SCROLL_BEATS[beat].caption}</p>
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+                    <div className="mt-2 h-px w-full overflow-hidden bg-line/60" aria-hidden="true">
+                      <motion.div
+                        style={{ scaleX: barScale, transformOrigin: "left" }}
+                        className="h-full w-full bg-gold/80"
+                      />
+                    </div>
+                  </div>
+                </motion.div>
+
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 1, ease: EASE, delay: 0.1 }}
+                  className="relative mx-auto flex w-full max-w-[31rem] flex-col items-center"
+                >
+                  <div className="relative aspect-square w-full">
+                    <HeroSculpture3D
+                      scrollProgressRef={sculptureScrollRef}
+                      onInteract={() => setHintHidden(true)}
+                    />
+                  </div>
+                  <p
+                    className={`mt-2 rounded-full border border-line bg-panel/75 px-3.5 py-1 text-[11px] font-medium tracking-wide text-muted backdrop-blur-sm transition-opacity duration-500 ${
+                      hintHidden ? "pointer-events-none opacity-0" : "opacity-100"
+                    }`}
+                  >
+                    Scroll to zoom · Drag to spin · Tap to pulse
+                  </p>
+                </motion.div>
+              </div>
+            </div>
           </section>
 
           {/* 2. Full-bleed Parallax Editorial Band */}
