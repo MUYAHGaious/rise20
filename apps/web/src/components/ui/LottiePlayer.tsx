@@ -2,6 +2,16 @@
 
 import { useEffect, useRef } from "react";
 
+export type LottieName =
+  | "trophy"
+  | "medal"
+  | "loader"
+  | "constellation"
+  | "welcome"
+  | "isometric-blocks"
+  | "dollar-chest"
+  | "coins";
+
 /**
  * Plays a Lottie animation from /public/lottie. The player is loaded only
  * when one is shown, so it adds nothing to pages without animation. Under
@@ -13,7 +23,7 @@ export function LottiePlayer({
   className = "",
   label,
 }: {
-  name: "trophy" | "medal" | "loader" | "constellation" | "welcome";
+  name: LottieName;
   loop?: boolean;
   className?: string;
   label?: string;
@@ -27,9 +37,11 @@ export function LottiePlayer({
     void (async () => {
       const [{ default: lottie }, data] = await Promise.all([
         import("lottie-web/build/player/lottie_light"),
-        fetch(`/lottie/${name}.json`).then((r) => r.json() as Promise<object>),
+        fetch(`/lottie/${name}.json`)
+          .then((r) => (r.ok ? (r.json() as Promise<object>) : null))
+          .catch(() => null),
       ]);
-      if (cancelled || !box.current) return;
+      if (cancelled || !box.current || !data) return;
       const anim = lottie.loadAnimation({
         container: box.current,
         renderer: "svg",

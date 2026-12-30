@@ -3,9 +3,9 @@
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { Emblem } from "@/components/brand/Emblem";
 import { CrossIcon } from "@/components/ui/icons";
 import { buttonPrimary, buttonSecondary } from "@/components/ui/layout";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { api, errorMessage } from "@/lib/api/client";
 import { celebrate } from "@/lib/celebrate";
 
@@ -117,7 +117,7 @@ export function IncomingGiftPopup({
         </button>
 
         <div className="mx-auto mb-3 flex justify-center">
-          <Emblem name="star" size={58} />
+          <LottiePlayer name="coins" loop className="mx-auto h-28 w-36" />
         </div>
         <h2 id={titleId} className="font-display text-2xl font-bold tracking-tight">
           Incoming gift!

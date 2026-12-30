@@ -12,7 +12,7 @@ export function EmptyState({
   tone = "empty",
 }: {
   emblem: EmblemName;
-  lottie?: "constellation" | "welcome" | "medal" | "trophy";
+  lottie?: "constellation" | "welcome" | "medal" | "trophy" | "isometric-blocks" | "dollar-chest";
   title: string;
   text: string;
   action?: ReactNode;
@@ -26,7 +26,11 @@ export function EmptyState({
       {tone === "error" ? (
         <Emblem name={emblem} size={64} />
       ) : (
-        <LottiePlayer name={lottie} loop={lottie === "constellation"} className="size-28" />
+        <LottiePlayer
+          name={lottie}
+          loop={lottie === "constellation" || lottie === "isometric-blocks"}
+          className="size-28"
+        />
       )}
       <h2 className="mt-3 font-display text-xl font-semibold tracking-tight">{title}</h2>
       <p className="mt-1.5 max-w-sm text-muted">{text}</p>

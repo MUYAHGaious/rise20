@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { ChevronRightIcon } from "@/components/ui/icons";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { vibrate } from "@/lib/haptics";
 
 const SLIDES = [
@@ -13,6 +14,7 @@ const SLIDES = [
     text: "Once you send your gift, alert the Legend right from your own seat on the board.",
     href: "/board",
     cta: "Open board",
+    lottie: "dollar-chest",
   },
   {
     eyebrow: "Quick tip · 02",
@@ -20,6 +22,7 @@ const SLIDES = [
     text: "Your side moves forward the moment all 4 Sparks are confirmed — no waiting on the other side.",
     href: "/journey",
     cta: "View journey",
+    lottie: "isometric-blocks",
   },
   {
     eyebrow: "Quick tip · 03",
@@ -27,6 +30,7 @@ const SLIDES = [
     text: "Turn on Auto-Join in Profile so you never miss the 24-hour window after 4 gifts.",
     href: "/profile",
     cta: "Open profile",
+    lottie: "constellation",
   },
 ] as const;
 
@@ -56,23 +60,29 @@ export function HomeHighlightsSlideshow() {
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -14 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="flex items-center justify-between gap-5"
         >
-          <p className="text-[11px] font-semibold tracking-[0.18em] text-gold-soft uppercase">
-            {current.eyebrow}
-          </p>
-          <h2 className="mt-1.5 font-display text-xl font-bold tracking-tight">
-            {current.title}
-          </h2>
-          <p className="mt-1 max-w-md text-sm leading-relaxed text-white/80">
-            {current.text}
-          </p>
-          <Link
-            href={current.href}
-            data-haptic
-            className="mt-3.5 inline-flex items-center gap-1 text-sm font-semibold text-gold hover:underline underline-offset-4"
-          >
-            {current.cta} <ChevronRightIcon size={15} />
-          </Link>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-gold-soft uppercase">
+              {current.eyebrow}
+            </p>
+            <h2 className="mt-1.5 font-display text-xl font-bold tracking-tight">
+              {current.title}
+            </h2>
+            <p className="mt-1 max-w-md text-sm leading-relaxed text-white/80">
+              {current.text}
+            </p>
+            <Link
+              href={current.href}
+              data-haptic
+              className="mt-3.5 inline-flex items-center gap-1 text-sm font-semibold text-gold hover:underline underline-offset-4"
+            >
+              {current.cta} <ChevronRightIcon size={15} />
+            </Link>
+          </div>
+          <div className="hidden shrink-0 items-center justify-center sm:flex">
+            <LottiePlayer name={current.lottie} loop className="size-24" />
+          </div>
         </motion.div>
       </AnimatePresence>
 

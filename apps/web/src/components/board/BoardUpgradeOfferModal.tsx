@@ -3,9 +3,9 @@
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
 import { CrossIcon } from "@/components/ui/icons";
 import { buttonPrimary } from "@/components/ui/layout";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { api, errorMessage } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { celebrate } from "@/lib/celebrate";
@@ -120,7 +120,7 @@ export function BoardUpgradeOfferModal({
           </button>
         ) : null}
         <div className="mx-auto mb-3 flex justify-center">
-          <Emblem name={LEVEL_EMBLEM[offer.target_board.level.code] ?? "star"} size={64} />
+          <LottiePlayer name="dollar-chest" loop className="size-28" />
         </div>
         <h2 id={titleId} className="font-display text-2xl font-bold tracking-tight">
           {offer.target_board.level.display_name} board unlocked!

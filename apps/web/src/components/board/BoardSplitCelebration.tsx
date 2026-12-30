@@ -3,9 +3,9 @@
 import { motion } from "motion/react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
 import { CrossIcon } from "@/components/ui/icons";
 import { buttonPrimary } from "@/components/ui/layout";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { api } from "@/lib/api/client";
 import { celebrate } from "@/lib/celebrate";
 
@@ -152,7 +152,7 @@ export function BoardSplitCelebration({
           transition={{ delay: 0.35, type: "spring", stiffness: 320, damping: 22 }}
           className="mx-auto mb-3 flex justify-center"
         >
-          <Emblem name={LEVEL_EMBLEM[newLevelCode] ?? "ascend"} size={56} />
+          <LottiePlayer name="dollar-chest" loop className="size-24" />
         </motion.div>
 
         <h2 id={titleId} className="font-display text-2xl font-bold tracking-tight">
