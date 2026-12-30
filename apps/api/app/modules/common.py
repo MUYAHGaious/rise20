@@ -115,6 +115,10 @@ TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "Board Legend taken over by RISE 20",
         "{legend} on {board} missed the 24-hour deadline. Staff can now confirm remaining Sparks on that board.",
     ),
+    "admin.system_legend_created": (
+        "New system Legend created for {board}",
+        "{member_name} was automatically created and seated as Legend on {board} ({level}). Open Members in Admin to edit their name, email, phone, WhatsApp, or password.",
+    ),
 }
 
 

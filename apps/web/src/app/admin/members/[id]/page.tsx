@@ -52,7 +52,7 @@ export default async function MemberDetailPage(props: PageProps<"/admin/members/
             </div>
             <div>
               <dt className="text-muted">Account origin</dt>
-              <dd className="font-semibold">{m.created_by_admin ? "Created by admin" : "Self-registered"}</dd>
+              <dd className="font-semibold">{m.created_by_admin ? "System / Admin created" : "Self-registered"}</dd>
             </div>
           </dl>
         </Panel>
@@ -77,9 +77,9 @@ export default async function MemberDetailPage(props: PageProps<"/admin/members/
         </Panel>
 
         {admin && !self && m.created_by_admin ? (
-          <Panel title="Edit admin-created account" className="lg:col-span-2">
+          <Panel title="Edit system / admin-created account" className="lg:col-span-2">
             <p className="mb-3 text-sm text-muted">
-              Only accounts created by an administrator can have their credentials or contact details edited here. Leave password, phone, or WhatsApp blank to keep the current value.
+              Only accounts created automatically by the system or by an administrator can have their credentials or contact details edited here. Leave password, phone, or WhatsApp blank to keep the current value.
             </p>
             <ActionForm
               key={`${m.display_name}:${m.username}:${m.email}:${m.country}`}

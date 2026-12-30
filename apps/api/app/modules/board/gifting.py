@@ -18,6 +18,7 @@ staff resolve disputes. Amounts are integer cents from the configured entry
 amounts; the platform records gifts, it does not move money.
 """
 
+import secrets
 import uuid
 from datetime import timedelta
 from typing import Final, Literal, cast
@@ -28,12 +29,14 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.db.models import (
     AppConfig,
+    AuditLog,
     BoardUpgradeOffer,
     CommunityGroup,
     CommunityLevel,
     Gift,
     GroupPosition,
     Notification,
+    ProfilePrivacy,
     StatusEvent,
     User,
 )
@@ -42,6 +45,7 @@ from app.errors import ApiError
 from app.modules.board.service import ROLE_LABEL, create_group, group_or_404
 from app.modules.common import member_ref, users_by_id
 from app.modules.notifications.service import notify
+from app.security.passwords import hash_password
 from app.security.sessions import STAFF, now, revoke_all
 
 # The four progression stages, in order (gifting-board brief §4).
@@ -310,6 +314,119 @@ def remind_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
     return gift
 
 
+def is_managed_system_account(db: Session, user_id: uuid.UUID) -> bool:
+    """True for accounts created by an administrator or automatically by the system."""
+    return (
+        db.execute(
+            select(AuditLog.id)
+            .where(
+                AuditLog.action == "member.create",
+                AuditLog.target_type == "user",
+                AuditLog.target_id == str(user_id),
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def ensure_board_system_legend(db: Session, group: CommunityGroup) -> User:
+    """Ensure Seat 1 on `group` holds a confirmed Legend, auto-creating one if open."""
+    seat1 = db.execute(
+        select(GroupPosition)
+        .where(GroupPosition.group_id == group.id, GroupPosition.seat_index == 1)
+        .with_for_update()
+    ).scalar_one()
+    if seat1.user_id is not None:
+        existing = db.get(User, seat1.user_id)
+        if existing is not None:
+            return existing
+
+    level = db.get(CommunityLevel, group.level_id)
+    assert level is not None
+    level_slug = level.code.lower()
+    while True:
+        tag = secrets.token_hex(3)
+        username = f"legend_{level_slug}_{tag}"
+        email = f"legend.{level_slug}.{tag}@rise-20.com"
+        collision = db.execute(
+            select(User.id)
+            .where(or_(func.lower(User.username) == username, func.lower(User.email) == email))
+            .limit(1)
+        ).first()
+        if collision is None:
+            break
+
+    user = User(
+        username=username,
+        display_name=f"{group.name} Legend"[:80],
+        email=email,
+        country="CM",
+        password_hash=hash_password(secrets.token_urlsafe(24)),
+        role="member",
+        account_status="active",
+        email_verified_at=now(),
+        current_level_id=level.id,
+    )
+    db.add(user)
+    db.flush()
+    db.add(ProfilePrivacy(user_id=user.id))
+
+    seat1.user_id = user.id
+    seat1.status = "confirmed"
+    seat1.assigned_at = now()
+    db.add(
+        StatusEvent(
+            subject_user_id=user.id,
+            event_type="seat.assigned",
+            old_status=None,
+            new_status="1",
+            actor_user_id=None,
+            reason=f"Auto-created system Legend for {group.name}",
+        )
+    )
+    audit.record(
+        db,
+        actor=None,
+        action="member.create",
+        target_type="user",
+        target_id=user.id,
+        reason=f"Auto-created system Legend for {group.name}",
+        metadata={"auto_created_legend": True, "group": str(group.id), "level": level.code},
+    )
+    audit.record(
+        db,
+        actor=None,
+        action="group.seat_legend",
+        target_type="group",
+        target_id=group.id,
+        reason="Auto-seated system Legend on new board",
+        metadata={"legend": str(user.id), "auto_created": True},
+    )
+    admin_ids = list(
+        db.execute(
+            select(User.id).where(
+                User.role.in_(("administrator", "super_administrator")),
+                User.account_status == "active",
+            )
+        ).scalars()
+    )
+    for admin_id in admin_ids:
+        notify(
+            db,
+            admin_id,
+            "admin.system_legend_created",
+            email=False,
+            board=group.name,
+            level=level.display_name,
+            member_name=user.display_name,
+            member_id=str(user.id),
+            group_id=str(group.id),
+        )
+    db.flush()
+    return user
+
+
 def _is_legend_system_owned(db: Session, user_id: uuid.UUID) -> bool:
     user = db.get(User, user_id)
     if user is None:
@@ -420,11 +537,14 @@ def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
         raise ApiError(409, "Only a pending gift can be confirmed.")
     if gift.recipient_user_id != actor:
         actor_user = db.get(User, actor)
-        if not (
-            actor_user is not None
-            and actor_user.role in STAFF
-            and _is_legend_system_owned(db, gift.recipient_user_id)
-        ):
+        staff_can_confirm = actor_user is not None and (
+            (actor_user.role in STAFF and _is_legend_system_owned(db, gift.recipient_user_id))
+            or (
+                actor_user.role in ("administrator", "super_administrator")
+                and is_managed_system_account(db, gift.recipient_user_id)
+            )
+        )
+        if not staff_can_confirm:
             raise ApiError(403, "Only the Legend who receives this gift can confirm it.")
     gift.status = "confirmed"
     gift.confirmed_at = now()
@@ -890,14 +1010,21 @@ def sweep_ready_boards(db: Session) -> int:
     )
     splits = 0
     offers = 0
+    legends_seeded = 0
     for gid in group_ids:
+        grp = db.get(CommunityGroup, gid)
+        if grp is not None and _is_empty_board(db, gid):
+            lv = db.get(CommunityLevel, grp.level_id)
+            if lv is not None and lv.code != "GENESIS":
+                ensure_board_system_legend(db, grp)
+                legends_seeded += 1
         if maybe_auto_split(db, gid, actor=None):
             splits += 1
         if maybe_offer_legend_upgrade(db, gid) is not None:
             offers += 1
     expired_upgrades = enforce_expired_upgrades(db)
     expired_gifts = enforce_expired_gifts(db)
-    if splits or offers or expired_upgrades or expired_gifts:
+    if splits or offers or legends_seeded or expired_upgrades or expired_gifts:
         db.commit()
     return splits
 
@@ -946,6 +1073,7 @@ def _take_over_account_for_expired_offer(db: Session, offer: BoardUpgradeOffer) 
         user is not None
         and user.account_status == "active"
         and user.role not in ("administrator", "super_administrator")
+        and not is_managed_system_account(db, user.id)
     ):
         user.account_status = "suspended"
         user.system_owned_at = now()
@@ -1037,6 +1165,7 @@ def enforce_expired_gifts(db: Session) -> int:
             giver is not None
             and giver.account_status == "active"
             and giver.role not in ("administrator", "super_administrator")
+            and not is_managed_system_account(db, giver.id)
         ):
             giver.account_status = "suspended"
             giver.system_owned_at = now()
@@ -1144,6 +1273,7 @@ def _create_separate_level_board(db: Session, next_level: CommunityLevel) -> Com
         actor=None,
         reason=f"Auto-created separate {next_level.display_name} board for upgrading Legend",
     )
+    ensure_board_system_legend(db, group)
     db.flush()
     return group
 
@@ -1444,8 +1574,19 @@ def decide_upgrade_offer(
 
     if seated_group is None or seat_index is None:
         seated_group = _create_separate_level_board(db, new_level)
-        seat_index = 1
-        is_founding = True
+        picked = _pick_upgrade_seat(db, seated_group)
+        assert picked is not None
+        seat_index, is_founding = picked
+    else:
+        target_leg = _legend_of(db, seated_group.id)
+        if is_founding or target_leg is None or target_leg.user_id is None:
+            ensure_board_system_legend(db, seated_group)
+            picked = _pick_upgrade_seat(db, seated_group)
+            if picked is None:
+                seated_group = _create_separate_level_board(db, new_level)
+                picked = _pick_upgrade_seat(db, seated_group)
+                assert picked is not None
+            seat_index, is_founding = picked
 
     position = db.execute(
         select(GroupPosition).where(

@@ -35,6 +35,7 @@ from app.modules.board.gifting import (
     dispute_gift,
     entry_amounts,
     gift_payment_hours,
+    is_managed_system_account,
     maybe_advance_upline,
     maybe_auto_split,
     maybe_offer_legend_upgrade,
@@ -585,11 +586,17 @@ def _confirm_seat_on_group(
             if legend_pos is not None and legend_pos.user_id is not None
             else None
         )
-        staff_override = (
-            current.user.role in STAFF
-            and legend_user is not None
-            and (
-                legend_user.account_status == "suspended" or legend_user.system_owned_at is not None
+        staff_override = legend_user is not None and (
+            (
+                current.user.role in STAFF
+                and (
+                    legend_user.account_status == "suspended"
+                    or legend_user.system_owned_at is not None
+                )
+            )
+            or (
+                current.user.role in ("administrator", "super_administrator")
+                and is_managed_system_account(db, legend_user.id)
             )
         )
         if not staff_override:

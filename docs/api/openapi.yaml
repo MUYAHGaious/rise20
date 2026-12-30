@@ -5030,6 +5030,10 @@ components:
           anyOf:
           - $ref: '#/components/schemas/GroupRef'
           - type: 'null'
+        created_by_admin:
+          default: false
+          title: Created By Admin
+          type: boolean
         created_at:
           format: date-time
           title: Created At
@@ -5045,10 +5049,6 @@ components:
         open_reports_about:
           title: Open Reports About
           type: integer
-        created_by_admin:
-          default: false
-          title: Created By Admin
-          type: boolean
         recent_status_events:
           items:
             $ref: '#/components/schemas/StatusEventOut'
@@ -5136,6 +5136,10 @@ components:
           anyOf:
           - $ref: '#/components/schemas/GroupRef'
           - type: 'null'
+        created_by_admin:
+          default: false
+          title: Created By Admin
+          type: boolean
         created_at:
           format: date-time
           title: Created At

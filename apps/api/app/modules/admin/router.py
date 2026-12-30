@@ -38,7 +38,12 @@ from app.domain.board import seat
 from app.domain.initials import initials
 from app.errors import ApiError
 from app.modules.auth.router import confirm_account
-from app.modules.board.gifting import maybe_auto_split, seat_board_legend
+from app.modules.board.gifting import (
+    ensure_board_system_legend,
+    is_managed_system_account,
+    maybe_auto_split,
+    seat_board_legend,
+)
 from app.modules.board.service import apply_assignment, create_group, seat_of, seats_of
 from app.modules.common import decode_cursor, encode_cursor, group_ref, member_ref, users_by_id
 from app.modules.community.router import invitation_status
@@ -91,9 +96,14 @@ def _user_or_404(db: Session, member_id: uuid.UUID) -> User:
     return user
 
 
-def _member_row(db: Session, user: User) -> a.AdminMemberRow:
+def _member_row(
+    db: Session, user: User, *, created_by_admin: bool | None = None
+) -> a.AdminMemberRow:
     mine = seat_of(db, user.id)
     group = db.get(CommunityGroup, mine.group_id) if mine else None
+    is_managed = (
+        created_by_admin if created_by_admin is not None else is_managed_system_account(db, user.id)
+    )
     return a.AdminMemberRow(
         id=user.id,
         username=user.username,
@@ -105,24 +115,14 @@ def _member_row(db: Session, user: User) -> a.AdminMemberRow:
         email_verified=user.email_verified_at is not None,
         level=level_ref(db, user.current_level_id),
         group=group_ref(db, group) if group else None,
+        created_by_admin=is_managed,
         created_at=user.created_at,
     )
 
 
 def _is_admin_created_member(db: Session, user_id: uuid.UUID) -> bool:
-    """True only when this account was created via the admin panel (`audit_log`)."""
-    return (
-        db.execute(
-            select(AuditLog.id)
-            .where(
-                AuditLog.action == "member.create",
-                AuditLog.target_type == "user",
-                AuditLog.target_id == str(user_id),
-            )
-            .limit(1)
-        ).first()
-        is not None
-    )
+    """True only when this account was created by an administrator or automatically by the system."""
+    return is_managed_system_account(db, user_id)
 
 
 def _member_detail(db: Session, user: User) -> a.AdminMemberDetail:
@@ -147,7 +147,6 @@ def _member_detail(db: Session, user: User) -> a.AdminMemberDetail:
         country=user.country,
         seat_index=mine.seat_index if mine else None,
         open_reports_about=reports,
-        created_by_admin=_is_admin_created_member(db, user.id),
         recent_status_events=[
             a.StatusEventOut(
                 event_type=e.event_type,
@@ -259,8 +258,19 @@ def list_members(
     )
     more = len(rows) > q.limit
     rows = rows[: q.limit]
+    managed_ids: set[str | None] = set()
+    if rows:
+        managed_ids = set(
+            db.execute(
+                select(AuditLog.target_id).where(
+                    AuditLog.action == "member.create",
+                    AuditLog.target_type == "user",
+                    AuditLog.target_id.in_([str(u.id) for u in rows]),
+                )
+            ).scalars()
+        )
     return a.AdminMemberPage(
-        items=[_member_row(db, u) for u in rows],
+        items=[_member_row(db, u, created_by_admin=str(u.id) in managed_ids) for u in rows],
         next_cursor=encode_cursor(rows[-1].created_at, rows[-1].id) if more and rows else None,
     )
 
@@ -810,6 +820,9 @@ def update_group(
         )
         if g.status == "active":
             db.flush()
+            lv = db.get(CommunityLevel, g.level_id)
+            if lv is not None and lv.code != "GENESIS":
+                ensure_board_system_legend(db, g)
             maybe_auto_split(db, g.id, actor=current.user.id)
         db.commit()
     return _group_detail(db, g)

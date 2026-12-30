@@ -23,7 +23,7 @@ export default async function MembersPage(props: PageProps<"/admin/members">) {
   const activeBoards = (groupsRes.data?.items ?? []).filter((b) => b.status === "active");
   return (
     <>
-      <AdminHeader title="Members" intro="Search by name, username or email. Open a member to suspend, reactivate, change their level or handle a device appeal." />
+      <AdminHeader title="Members" intro="Search by name, username or email. System-created Legend accounts are marked with a badge — open any of them to edit their credentials, phone, WhatsApp or password." />
       {canCreate ? (
         <Panel title="Create member account" className="mb-4">
           <p className="mb-3 text-sm text-muted">Create an active, verified account manually — optionally seating them directly as Legend (Seat 1) on an active board.</p>
@@ -88,9 +88,12 @@ export default async function MembersPage(props: PageProps<"/admin/members">) {
             {data.items.map((m) => (
               <tr key={m.id}>
                 <td>
-                  <Link href={`/admin/members/${m.id}`} className="font-semibold text-accent underline-offset-4 hover:underline">
-                    {m.display_name}
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/admin/members/${m.id}`} className="font-semibold text-accent underline-offset-4 hover:underline">
+                      {m.display_name}
+                    </Link>
+                    {m.created_by_admin ? <Pill tone="gold">System / Admin</Pill> : null}
+                  </div>
                   <span className="block text-xs text-muted">@{m.username}</span>
                 </td>
                 <td className="text-muted">{m.email}</td>

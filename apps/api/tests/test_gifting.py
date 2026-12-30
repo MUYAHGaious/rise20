@@ -1250,10 +1250,15 @@ def test_split_keeps_board_and_promoted_members_at_same_level(api: Api, db: Sess
 def test_legend_unlocking_ignite_creates_separate_ignite_board_when_none_open(
     api: Api, db: Session
 ) -> None:
-    emails = _register_many(api, db, 15)
+    from app.db.models import Gift
+
+    emails = _register_many(api, db, 16)
     seat_map = {i + 1: emails[i] for i in range(15)}
     group = make_board(db, seat_map)
     legend_id = user_id(db, emails[0])
+    admin_email = emails[15]
+    db.execute(update(User).where(User.email == admin_email).values(role="administrator"))
+    db.commit()
     before = _group_ids(db)
 
     with _isolate_level_boards(db, "IGNITE"):
@@ -1276,27 +1281,47 @@ def test_legend_unlocking_ignite_creates_separate_ignite_board_when_none_open(
         ignite_id = uuid.UUID(offer["target_board"]["id"])
         assert ignite_id != right[0].id
 
+        # Auto-created IGNITE board already has a confirmed System Legend at Seat 1.
+        sys_legend_id = seat_user(db, ignite_id, 1)
+        assert sys_legend_id is not None
+        assert sys_legend_id != legend_id
+        assert seat_status(db, ignite_id, 1) == "confirmed"
+
         res = api.client.post(
             f"/api/v1/board-upgrades/{offer['id']}/decision", json={"decision": "accept"}
         )
         assert res.status_code == 200, res.text
-        # Founding pioneer on the new empty IGNITE board sits at confirmed seat 1.
-        assert seat_user(db, ignite_id, 1) == legend_id
-        assert seat_status(db, ignite_id, 1) == "confirmed"
-        journey = api.client.get("/api/v1/journey").json()["levels"]
-        assert next(lv for lv in journey if lv["state"] == "current")["code"] == "IGNITE"
+        # Upgrading Legend enters as pending Spark at Seat 8 with a pending gift to the System Legend.
+        assert seat_user(db, ignite_id, 8) == legend_id
+        assert seat_status(db, ignite_id, 8) == "pending"
+        with Session(api.engine) as s:
+            gift = s.execute(
+                select(Gift).where(Gift.group_id == ignite_id, Gift.giver_user_id == legend_id)
+            ).scalar_one()
+            assert gift.recipient_user_id == sys_legend_id
+            assert gift.status == "pending"
+            gift_id = gift.id
+
+        # Admin can edit the auto-created System Legend's credentials and confirm the Spark's gift.
+        sign_in(api, {"email": admin_email, "password": PASSWORD})
+        detail = api.client.get(f"/api/v1/admin/members/{sys_legend_id}")
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["created_by_admin"] is True
+        edited = api.client.patch(
+            f"/api/v1/admin/members/{sys_legend_id}",
+            json={
+                "email": f"edited.ignite.{uuid.uuid4().hex[:6]}@example.test",
+                "reason": "Customize auto-created Legend",
+            },
+        )
+        assert edited.status_code == 200, edited.text
+        confirmed = api.client.post(f"/api/v1/gifts/{gift_id}/confirm")
+        assert confirmed.status_code == 200, confirmed.text
+        assert seat_user(db, ignite_id, 2) == legend_id
+        assert seat_status(db, ignite_id, 2) == "confirmed"
 
         # Clean up extra seat so migration downgrade round-trip stays clean.
-        apply_assignment(
-            db,
-            group_id=ignite_id,
-            seat_index=1,
-            user_id=None,
-            actor=None,
-            approver=None,
-            reason="test cleanup",
-        )
-        db.commit()
+        _vacate_user_seat(db, ignite_id, legend_id)
 
 
 def test_multi_board_legend_inviting_newcomer_seats_them_on_genesis_not_ignite(
@@ -1475,11 +1500,15 @@ def test_enabling_auto_join_immediately_accepts_existing_pending_offer(
         ignite_id = uuid.UUID(offer["target_board"]["id"])
 
         try:
-            # Turning on auto-join accepts the pending offer right away.
+            # Turning on auto-join accepts the pending offer right away, seating at Spark seat 8.
             res = api.client.patch("/api/v1/me", json={"auto_join_next_board": True})
             assert res.status_code == 200, res.text
             assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
-            assert _seat_index_of(db, ignite_id, legend_id) == 1
+            sys_legend_id = seat_user(db, ignite_id, 1)
+            assert sys_legend_id is not None
+            assert sys_legend_id != legend_id
+            assert seat_status(db, ignite_id, 1) == "confirmed"
+            assert _seat_index_of(db, ignite_id, legend_id) == 8
         finally:
             # Clean up extra seat so migration downgrade round-trip stays clean.
             _vacate_user_seat(db, ignite_id, legend_id)
@@ -2062,3 +2091,90 @@ def test_spark_gifted_remind_alerts_legend_and_confirm_completes_everything(
     # Subsequent remind after confirmation is refused.
     sign_in(api, spark)
     assert api.client.post(f"/api/v1/gifts/{gift_id}/remind").status_code == 409
+
+
+def test_auto_created_system_legend_is_editable_and_exempt_from_takeover(
+    api: Api, db: Session
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import BoardUpgradeOffer, Notification
+    from app.modules.board.gifting import enforce_expired_upgrades
+
+    emails = _register_many(api, db, 16)
+    seat_map = {i + 1: emails[i] for i in range(15)}
+    group = make_board(db, seat_map)
+    admin_email = emails[15]
+    admin_id = user_id(db, admin_email)
+    db.execute(update(User).where(User.id == admin_id).values(role="administrator"))
+    db.commit()
+
+    with _isolate_level_boards(db, "IGNITE"):
+        sign_in(api, {"email": emails[0], "password": PASSWORD})
+        for s in (12, 13, 14, 15):
+            assert api.client.post(f"/api/v1/groups/{group}/seats/{s}/confirm").status_code == 200
+
+        offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+        assert offer is not None
+        ignite_id = uuid.UUID(offer["target_board"]["id"])
+        sys_legend_id = seat_user(db, ignite_id, 1)
+        assert sys_legend_id is not None
+
+        # Active admin was notified about the auto-created System Legend.
+        with Session(api.engine) as s:
+            notes = list(
+                s.execute(
+                    select(Notification).where(
+                        Notification.user_id == admin_id,
+                        Notification.event_type == "admin.system_legend_created",
+                    )
+                ).scalars()
+            )
+            matching = [n for n in notes if n.params.get("group_id") == str(ignite_id)]
+            assert len(matching) == 1
+            assert matching[0].params.get("member_id") == str(sys_legend_id)
+
+            # An expired upgrade offer targeting the System Legend never suspends it.
+            ascend_lv = s.execute(
+                select(CommunityLevel).where(CommunityLevel.code == "ASCEND")
+            ).scalar_one()
+            fake_offer = BoardUpgradeOffer(
+                user_id=sys_legend_id,
+                from_group_id=ignite_id,
+                target_group_id=ignite_id,
+                target_level_id=ascend_lv.id,
+                status="pending",
+                expires_at=datetime.now(UTC) - timedelta(minutes=1),
+            )
+            s.add(fake_offer)
+            s.commit()
+            assert enforce_expired_upgrades(s) == 1
+            s.commit()
+            sys_user = s.get(User, sys_legend_id)
+            assert sys_user is not None
+            assert sys_user.account_status == "active"
+            assert sys_user.system_owned_at is None
+
+        # Admin sees the System Legend flagged in /admin/members and can edit its login credentials.
+        sign_in(api, {"email": admin_email, "password": PASSWORD})
+        listing = api.client.get("/api/v1/admin/members", params={"limit": 100})
+        assert listing.status_code == 200, listing.text
+        row = next(r for r in listing.json()["items"] if r["id"] == str(sys_legend_id))
+        assert row["created_by_admin"] is True
+
+        new_email = f"sys.legend.{uuid.uuid4().hex[:6]}@example.test"
+        new_pass = "CustomSystemLegend!2026"
+        updated = api.client.patch(
+            f"/api/v1/admin/members/{sys_legend_id}",
+            json={
+                "email": new_email,
+                "password": new_pass,
+                "reason": "Assign operator credentials",
+            },
+        )
+        assert updated.status_code == 200, updated.text
+
+        login = api.client.post(
+            "/api/v1/auth/login", json={"identifier": new_email, "password": new_pass}
+        )
+        assert login.status_code == 200, login.text

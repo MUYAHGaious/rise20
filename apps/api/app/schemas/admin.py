@@ -86,6 +86,7 @@ class AdminMemberRow(ResponseModel):
     email_verified: bool
     level: LevelRef | None
     group: GroupRef | None
+    created_by_admin: bool = False
     created_at: datetime
 
 
@@ -106,7 +107,6 @@ class AdminMemberDetail(AdminMemberRow):
     country: str
     seat_index: int | None
     open_reports_about: int
-    created_by_admin: bool = False
     recent_status_events: list[StatusEventOut]
 
 

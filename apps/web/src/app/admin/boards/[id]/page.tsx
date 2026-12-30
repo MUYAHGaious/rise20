@@ -38,7 +38,13 @@ export default async function AdminBoardPage(props: PageProps<"/admin/boards/[id
             {currentLegend ? (
               <>
                 Seat 1 is currently held by <span className="font-semibold text-fg">{currentLegend.display_name}</span>. Seating a new Legend will move{" "}
-                <span className="font-semibold text-fg">{currentLegend.display_name}</span> to an open Spark seat and send their gift to the new Legend.
+                <span className="font-semibold text-fg">{currentLegend.display_name}</span> to an open Spark seat and send their gift to the new Legend.{" "}
+                <Link
+                  href={`/admin/members/${currentLegend.member_id}`}
+                  className="font-semibold text-accent underline-offset-4 hover:underline"
+                >
+                  Edit {currentLegend.display_name}’s credentials →
+                </Link>
               </>
             ) : (
               "Seat 1 is open. Create a verified account or choose an existing member to sit as confirmed Legend on this board."
@@ -95,7 +101,18 @@ export default async function AdminBoardPage(props: PageProps<"/admin/boards/[id
                   {ROLE[s.role] ?? s.role}
                   {s.branch !== "centre" ? <span className="text-muted"> · {s.branch}</span> : null}
                 </td>
-                <td>{s.occupant ? s.occupant.display_name : <span className="text-muted">Open</span>}</td>
+                <td>
+                  {s.occupant ? (
+                    <Link
+                      href={`/admin/members/${s.occupant.member_id}`}
+                      className="font-semibold text-accent underline-offset-4 hover:underline"
+                    >
+                      {s.occupant.display_name}
+                    </Link>
+                  ) : (
+                    <span className="text-muted">Open</span>
+                  )}
+                </td>
                 <td>{s.occupant ? <Pill tone={s.status === "confirmed" ? "good" : s.status === "declined" ? "bad" : "warn"}>{s.status}</Pill> : null}</td>
               </tr>
             ))}

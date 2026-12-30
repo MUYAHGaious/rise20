@@ -2361,6 +2361,11 @@ export interface components {
             level: components["schemas"]["LevelRef"] | null;
             group: components["schemas"]["GroupRef"] | null;
             /**
+             * Created By Admin
+             * @default false
+             */
+            created_by_admin?: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -2371,11 +2376,6 @@ export interface components {
             seat_index: number | null;
             /** Open Reports About */
             open_reports_about: number;
-            /**
-             * Created By Admin
-             * @default false
-             */
-            created_by_admin?: boolean;
             /** Recent Status Events */
             recent_status_events: components["schemas"]["StatusEventOut"][];
         };
@@ -2415,6 +2415,11 @@ export interface components {
             email_verified: boolean;
             level: components["schemas"]["LevelRef"] | null;
             group: components["schemas"]["GroupRef"] | null;
+            /**
+             * Created By Admin
+             * @default false
+             */
+            created_by_admin?: boolean;
             /**
              * Created At
              * Format: date-time
