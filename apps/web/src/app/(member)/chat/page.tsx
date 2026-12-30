@@ -17,6 +17,7 @@ export default async function ChatPage() {
         <h1 className="sr-only">Board Chat</h1>
         <EmptyState
           emblem="chat"
+          lottie="group-chat"
           title="No board chat yet"
           text="Your board’s private chat opens as soon as you have a position on a board."
           action={

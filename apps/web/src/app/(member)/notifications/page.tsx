@@ -39,7 +39,12 @@ export default async function NotificationsPage() {
         action={(data?.unread_count ?? 0) > 0 ? <MarkAllRead /> : undefined}
       />
       {groups.length === 0 ? (
-        <EmptyState emblem="bell" title="You’re all caught up" text="New notifications about your account, your board and your messages appear here." />
+        <EmptyState
+          emblem="bell"
+          lottie="say-hi"
+          title="You’re all caught up"
+          text="New notifications about your account, your board and your messages appear here."
+        />
       ) : (
         <div className="grid gap-6">
           {groups.map((g) => (

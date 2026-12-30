@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { components } from "@/lib/api/schema";
 import { api, errorMessage } from "@/lib/api/client";
 import { Card, formatWhen } from "@/components/ui/layout";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { InviteIcon } from "@/components/ui/icons";
 
 type Invitation = components["schemas"]["InvitationOut"];
@@ -62,8 +63,13 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
   return (
     <>
       <section className="mb-8">
-        <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Invite someone to join</h1>
-        <p className="mt-2 max-w-md text-muted">Create a link, copy it and send it. It works once and expires 6 hours after you create it.</p>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Invite someone to join</h1>
+            <p className="mt-2 max-w-md text-muted">Create a link, copy it and send it. It works once and expires 6 hours after you create it.</p>
+          </div>
+          <LottiePlayer name="deliver-message" loop className="hidden h-28 w-48 shrink-0 sm:block" />
+        </div>
 
         {fresh ? (
           <div className="mt-5 grid max-w-xl gap-3">
@@ -129,7 +135,10 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
             ))}
           </ul>
         ) : (
-          <p className="text-muted">No links yet. Create one above.</p>
+          <div className="py-6 text-center">
+            <LottiePlayer name="deliver-message" loop className="mx-auto h-24 w-44" />
+            <p className="mt-2 text-muted">No links yet. Create one above.</p>
+          </div>
         )}
       </Card>
       <p className="mt-4 text-sm text-muted">Inviting people is optional. It earns nothing and does not affect your level or position.</p>

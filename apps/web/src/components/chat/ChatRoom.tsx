@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { MemberRef, MessageOut } from "@/lib/api/types";
 import { api, errorMessage } from "@/lib/api/client";
 import { AvatarImage } from "@/components/ui/AvatarImage";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { formatWhen } from "@/components/ui/layout";
 import { CrossIcon, FlagIcon, LockIcon, SendIcon } from "@/components/ui/icons";
 
@@ -145,7 +146,8 @@ export function ChatRoom({
 
   return (
     <section aria-labelledby={titleId} className="flex h-[calc(100dvh-12.5rem)] flex-col lg:h-[calc(100dvh-7rem)]">
-      <header className="flex items-center gap-4 border-b border-line pb-4">
+      <header className="flex items-center gap-3 border-b border-line pb-4">
+        <LottiePlayer name="group-chat" loop className="size-10 shrink-0" />
         <div className="min-w-0 flex-1">
           <h1 id={titleId} className="truncate font-display text-xl font-bold tracking-tight">
             {channelName}
@@ -171,7 +173,12 @@ export function ChatRoom({
             Show earlier messages
           </button>
         ) : null}
-        {items.length === 0 ? <p className="py-10 text-center text-muted">No messages yet. Say hello to your board.</p> : null}
+        {items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-center">
+            <LottiePlayer name="say-hi" loop className="mx-auto h-36 w-48" />
+            <p className="mt-2 text-muted">No messages yet. Say hello to your board.</p>
+          </div>
+        ) : null}
         <ol ref={animated} className="space-y-4">
           {items.map((m, i) => {
             const mine = m.sender.member_id === me.member_id;

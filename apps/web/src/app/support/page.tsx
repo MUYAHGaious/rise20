@@ -5,6 +5,7 @@ import { Logo } from "@/components/brand/Logo";
 import { AppShell } from "@/components/nav/AppShell";
 import { SupportForm } from "@/components/support/SupportForm";
 import { LocaleSwitch } from "@/components/ui/LocaleSwitch";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Card, PageHeader, formatWhen } from "@/components/ui/layout";
 import { isStaff, serverApi } from "@/lib/api/server";
@@ -56,7 +57,11 @@ export default async function SupportPage() {
         member={{ name: me.display_name, initials: me.initials, avatarUrl: me.avatar_url }}
         staff={isStaff(me.role)}
       >
-        <PageHeader title="Support" intro="Answers to common questions, or send us a message." />
+        <PageHeader
+          title="Support"
+          intro="Answers to common questions, or send us a message."
+          action={<LottiePlayer name="security-shield" loop className="hidden size-20 shrink-0 sm:block" />}
+        />
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Help centre">
             <div className="grid gap-2">
@@ -110,6 +115,7 @@ export default async function SupportPage() {
         <PageHeader
           title="Support"
           intro="Having trouble signing in, signing up, or using your account? Send us a message and we’ll reply by email."
+          action={<LottiePlayer name="security-shield" loop className="hidden size-20 shrink-0 sm:block" />}
         />
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Contact support">

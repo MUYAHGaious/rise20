@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Emblem, LEVEL_EMBLEM } from "@/components/brand/Emblem";
 import { AvatarUploader } from "@/components/profile/AvatarUploader";
 import { AutoJoinForm, Blocks, ChangePassword, CloseAccount, DetailsForm, EmailPreferences, PrivacyForm, Sessions } from "@/components/profile/ProfileForms";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { Card } from "@/components/ui/layout";
 import { requireMember } from "@/lib/api/server";
 
@@ -38,7 +39,15 @@ export default async function ProfilePage() {
         <Card title="Board auto-join">
           <AutoJoinForm me={me} />
         </Card>
-        <Card title="Privacy and contact sharing">{privacy ? <PrivacyForm initial={privacy} /> : null}</Card>
+        <Card title="Privacy and contact sharing">
+          <div className="mb-4 flex items-center gap-3 rounded-2xl bg-surface/60 px-3 py-2">
+            <LottiePlayer name="security-shield" loop className="size-12 shrink-0" />
+            <p className="text-sm text-muted">
+              Your phone, WhatsApp, and email stay private by default until you share them.
+            </p>
+          </div>
+          {privacy ? <PrivacyForm initial={privacy} /> : null}
+        </Card>
         <Card title="Signed-in devices">{sessions ? <Sessions items={sessions.items} /> : null}</Card>
         <Card title="Email notifications">{prefs ? <EmailPreferences initial={prefs.items} /> : null}</Card>
         <Card title="Blocked members">

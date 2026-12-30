@@ -10,7 +10,11 @@ export type LottieName =
   | "welcome"
   | "isometric-blocks"
   | "dollar-chest"
-  | "coins";
+  | "coins"
+  | "say-hi"
+  | "group-chat"
+  | "deliver-message"
+  | "security-shield";
 
 /**
  * Plays a Lottie animation from /public/lottie. The player is loaded only

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/api/client";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { buttonPrimary, inputClass, labelClass } from "@/components/ui/layout";
 
 /** Contact support. Visitors (for example someone refused at sign-up) add an email address. */
@@ -66,9 +67,19 @@ export function SupportForm({ visitor = false }: { visitor?: boolean }) {
         Send
       </button>
       {state ? (
-        <p role="status" className={`text-sm font-medium ${state.ok ? "text-success" : "text-declined-text"}`}>
-          {state.text}
-        </p>
+        state.ok ? (
+          <div
+            role="status"
+            className="flex items-center gap-3 rounded-2xl bg-success/10 px-4 py-2 text-sm font-medium text-success"
+          >
+            <LottiePlayer name="deliver-message" loop className="h-14 w-24 shrink-0" />
+            <p>{state.text}</p>
+          </div>
+        ) : (
+          <p role="status" className="text-sm font-medium text-declined-text">
+            {state.text}
+          </p>
+        )
       ) : null}
     </form>
   );

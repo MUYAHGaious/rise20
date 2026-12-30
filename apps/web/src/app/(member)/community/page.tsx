@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DirectorySearch } from "@/components/community/DirectorySearch";
+import { LottiePlayer } from "@/components/ui/LottiePlayer";
 import { Card, PageHeader, formatWhen } from "@/components/ui/layout";
 import { requireMember } from "@/lib/api/server";
 
@@ -13,7 +14,11 @@ export default async function CommunityPage() {
   ]);
   return (
     <>
-      <PageHeader title="Community" intro="Announcements from the RISE 20 team and members who chose to be listed." />
+      <PageHeader
+        title="Community"
+        intro="Announcements from the RISE 20 team and members who chose to be listed."
+        action={<LottiePlayer name="say-hi" loop className="hidden h-24 w-32 shrink-0 sm:block" />}
+      />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Announcements">
           {announcements && announcements.items.length > 0 ? (
