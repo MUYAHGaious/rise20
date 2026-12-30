@@ -66,9 +66,9 @@ export default async function SupportPage() {
           <Card title="Help centre">
             <div className="grid gap-2">
               {HELP.map((h) => (
-                <details key={h.q} className="border-b border-line py-3">
-                  <summary className="min-h-6 cursor-pointer font-medium">{h.q}</summary>
-                  <p className="mt-2 text-muted">{h.a}</p>
+                <details key={h.q} className="border-b border-line py-1.5">
+                  <summary className="flex min-h-11 cursor-pointer items-center py-2 font-medium">{h.q}</summary>
+                  <p className="pb-2 text-muted">{h.a}</p>
                 </details>
               ))}
             </div>
@@ -99,14 +99,14 @@ export default async function SupportPage() {
   const tc = await getTranslations("common");
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-5 py-5 sm:px-8">
-        <Link href="/" className="w-fit">
-          <Logo size={36} />
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-4 py-4 sm:gap-3 sm:px-8 sm:py-5">
+        <Link href="/" className="w-fit shrink-0">
+          <Logo size={32} />
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <LocaleSwitch />
           <ThemeToggle labels={{ toDark: tc("themeToDark"), toLight: tc("themeToLight") }} />
-          <Link href="/sign-in" className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-fg hover:bg-ink">
+          <Link href="/sign-in" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold text-fg hover:bg-ink sm:px-4">
             Sign in
           </Link>
         </div>
@@ -124,9 +124,9 @@ export default async function SupportPage() {
           <Card title="Help centre">
             <div className="grid gap-2">
               {HELP.map((h) => (
-                <details key={h.q} className="border-b border-line py-3">
-                  <summary className="min-h-6 cursor-pointer font-medium">{h.q}</summary>
-                  <p className="mt-2 text-muted">{h.a}</p>
+                <details key={h.q} className="border-b border-line py-1.5">
+                  <summary className="flex min-h-11 cursor-pointer items-center py-2 font-medium">{h.q}</summary>
+                  <p className="pb-2 text-muted">{h.a}</p>
                 </details>
               ))}
             </div>

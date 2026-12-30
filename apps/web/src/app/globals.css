@@ -142,11 +142,13 @@ html {
   color: var(--color-text);
   -webkit-text-size-adjust: 100%;
   background: var(--page);
+  overflow-x: clip;
 }
 
 body {
   color: var(--color-text);
   font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
 /* The strong element: a solid navy panel. Used for the member card and hero panels. */

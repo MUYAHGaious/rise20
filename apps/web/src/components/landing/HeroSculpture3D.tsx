@@ -39,6 +39,9 @@ export function HeroSculpture3D({ className = "" }: { className?: string }) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.display = "block";
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -141,9 +144,9 @@ export function HeroSculpture3D({ className = "" }: { className?: string }) {
 
     function resize() {
       if (!host) return;
-      const width = host.clientWidth || 320;
-      const height = host.clientHeight || 320;
-      renderer.setSize(width, height);
+      const width = host.clientWidth || 280;
+      const height = host.clientHeight || 280;
+      renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }

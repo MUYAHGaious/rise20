@@ -49,19 +49,19 @@ export default async function HomePage() {
             <p className="font-display text-xl font-bold tracking-tight">{d.display_name}</p>
             <p className="text-sm text-muted">{d.group?.name ?? "Not on a board yet"}</p>
             <dl className="mt-4 grid grid-cols-3 gap-2">
-              <div>
+              <div className="min-w-0">
                 <dt className="text-xs text-muted">{t("level")}</dt>
-                <dd className="font-semibold">{d.level?.display_name ?? t("noneYet")}</dd>
+                <dd className="truncate font-semibold">{d.level?.display_name ?? t("noneYet")}</dd>
               </div>
-              <div>
+              <div className="min-w-0">
                 <dt className="text-xs text-muted">{t("role")}</dt>
-                <dd className="font-semibold">{d.role ? tr(d.role) : t("noneYet")}</dd>
+                <dd className="truncate font-semibold">{d.role ? tr(d.role) : t("noneYet")}</dd>
               </div>
-              <div>
+              <div className="min-w-0">
                 <dt className="text-xs text-muted">{t("status")}</dt>
-                <dd className="flex items-center gap-1 font-semibold">
-                  {d.seat_status === "confirmed" ? <CheckIcon size={16} className="text-success" /> : null}
-                  {d.seat_status ? ts(d.seat_status) : t("noneYet")}
+                <dd className="flex items-center gap-1 truncate font-semibold">
+                  {d.seat_status === "confirmed" ? <CheckIcon size={16} className="shrink-0 text-success" /> : null}
+                  <span className="truncate">{d.seat_status ? ts(d.seat_status) : t("noneYet")}</span>
                 </dd>
               </div>
             </dl>

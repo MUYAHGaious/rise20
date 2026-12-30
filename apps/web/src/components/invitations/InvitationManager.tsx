@@ -76,7 +76,7 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
             <label htmlFor="invite-link" className="text-sm font-semibold">
               Your new link (shown only now)
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 id="invite-link"
                 readOnly
@@ -84,7 +84,7 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
                 onFocus={(e) => e.currentTarget.select()}
                 className="min-h-12 min-w-0 flex-1 rounded-full border border-line-strong bg-surface px-4 text-sm text-fg"
               />
-              <button type="button" onClick={copy} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-navy px-5 font-semibold text-white hover:bg-navy-2">
+              <button type="button" onClick={copy} className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-navy px-5 font-semibold text-white hover:bg-navy-2">
                 {copied ? <Check size={18} weight="bold" aria-hidden /> : <Copy size={18} weight="bold" aria-hidden />}
                 {copied ? "Copied" : "Copy"}
               </button>
@@ -100,7 +100,7 @@ export function InvitationManager({ initial }: { initial: Invitation[] }) {
           type="button"
           onClick={create}
           disabled={busy}
-          className={`mt-5 inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-semibold ${fresh ? "border border-line-strong text-fg hover:bg-ink" : "bg-navy text-white hover:bg-navy-2"}`}
+          className={`mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 font-semibold sm:w-auto ${fresh ? "border border-line-strong text-fg hover:bg-ink" : "bg-navy text-white hover:bg-navy-2"}`}
         >
           <InviteIcon /> {busy ? "Creating…" : fresh ? "Create another link" : "Create link"}
         </button>

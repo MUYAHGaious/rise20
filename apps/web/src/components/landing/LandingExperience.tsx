@@ -122,12 +122,12 @@ export function LandingExperience({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-dvh bg-[var(--page)] text-fg">
+      <div className="min-h-dvh overflow-x-clip bg-[var(--page)] text-fg">
         {/* Minimal frosted sticky navigation */}
         <header className="sticky top-0 z-40 border-b border-line/60 bg-[var(--page)]/85 backdrop-blur-md">
-          <div className="mx-auto flex h-[4.5rem] w-full max-w-6xl items-center justify-between gap-4 px-5 lg:px-8">
+          <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:h-[4.5rem] sm:gap-4 sm:px-5 lg:px-8">
             <Link href="/" className="shrink-0">
-              <Logo size={34} />
+              <Logo size={32} />
             </Link>
             <nav aria-label="Landing" className="hidden items-center gap-7 text-sm font-medium text-muted md:flex">
               <a href="#how-it-works" className="transition-colors hover:text-fg">
@@ -140,7 +140,7 @@ export function LandingExperience({
                 {copy.support}
               </Link>
             </nav>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <LocaleSwitch />
               <ThemeToggle labels={{ toDark: copy.themeToDark, toLight: copy.themeToLight }} />
               {member ? (
@@ -149,7 +149,7 @@ export function LandingExperience({
                     <Link
                       href="/admin"
                       data-haptic
-                      className="hidden min-h-11 items-center rounded-full px-3.5 text-sm font-semibold text-fg transition-colors hover:bg-ink sm:inline-flex"
+                      className="hidden min-h-11 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold text-fg transition-colors hover:bg-ink sm:inline-flex"
                     >
                       {copy.admin}
                     </Link>
@@ -157,20 +157,20 @@ export function LandingExperience({
                   <Link
                     href="/home"
                     data-haptic
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-navy pr-4 pl-1.5 text-sm font-semibold text-white transition-colors hover:bg-navy-2"
+                    className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-navy pr-3 pl-1 text-xs font-semibold text-white transition-colors hover:bg-navy-2 sm:min-h-11 sm:gap-2 sm:pr-4 sm:pl-1.5 sm:text-sm"
                   >
-                    <span className="gold-card grid size-8 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-bold shadow-none">
+                    <span className="gold-card grid size-7 shrink-0 place-items-center overflow-hidden rounded-full text-[11px] font-bold shadow-none sm:size-8 sm:text-xs">
                       <AvatarImage src={member.avatarUrl} initials={member.initials} />
                     </span>
                     <span>{copy.dashboard}</span>
                   </Link>
-                  <SignOutButton compact />
+                  <SignOutButton compact className="hidden sm:inline-flex" />
                 </>
               ) : (
                 <Link
                   href="/sign-in"
                   data-haptic
-                  className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-fg transition-colors hover:bg-ink"
+                  className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-sm font-semibold text-fg transition-colors hover:bg-ink sm:px-4"
                 >
                   {copy.signIn}
                 </Link>
@@ -183,40 +183,40 @@ export function LandingExperience({
           {/* 1. Minimalist 3D Hero */}
           <section
             ref={heroRef}
-            className="mx-auto grid min-h-[82svh] w-full max-w-6xl items-center gap-8 px-5 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6 lg:px-8 lg:py-16"
+            className="mx-auto grid w-full max-w-6xl items-center gap-6 px-4 py-8 sm:px-5 sm:py-12 lg:min-h-[82svh] lg:grid-cols-[1.05fr_0.95fr] lg:gap-8 lg:px-8 lg:py-16"
           >
             <motion.div
               style={{ y: heroTextY }}
               initial={{ opacity: 0, y: 22 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.75, ease: EASE }}
-              className="max-w-xl"
+              className="min-w-0 max-w-xl"
             >
               <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">
                 Five levels · Fifteen seats
               </p>
-              <h1 className="mt-4 font-display text-[clamp(2.5rem,6vw,4.6rem)] leading-[1.02] font-bold tracking-[-0.03em] text-fg">
+              <h1 className="mt-4 font-display text-[clamp(2.25rem,6vw,4.6rem)] leading-[1.04] font-bold tracking-[-0.03em] text-fg">
                 People move forward together.
               </h1>
-              <p className="mt-5 max-w-md text-lg leading-relaxed text-muted">
+              <p className="mt-4 max-w-md text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
                 A quiet, structured gifting circle designed for clarity, speed, and real human trust.
               </p>
-              <div className="mt-9 flex flex-wrap items-center gap-3">
+              <div className="mt-7 grid grid-cols-1 gap-3 sm:mt-9 sm:flex sm:flex-wrap sm:items-center">
                 {member ? (
                   <>
-                    <Link href="/home" data-haptic className={`${buttonPrimary} px-8`}>
+                    <Link href="/home" data-haptic className={`${buttonPrimary} w-full px-8 sm:w-auto`}>
                       {copy.dashboard}
                     </Link>
-                    <Link href="/board" data-haptic className={`${buttonSecondary} px-7`}>
+                    <Link href="/board" data-haptic className={`${buttonSecondary} w-full px-7 sm:w-auto`}>
                       {copy.myBoard}
                     </Link>
                   </>
                 ) : (
                   <>
-                    <Link href="/register" data-haptic className={`${buttonPrimary} px-8`}>
+                    <Link href="/register" data-haptic className={`${buttonPrimary} w-full px-8 sm:w-auto`}>
                       {copy.create}
                     </Link>
-                    <Link href="/sign-in" data-haptic className={`${buttonSecondary} px-7`}>
+                    <Link href="/sign-in" data-haptic className={`${buttonSecondary} w-full px-7 sm:w-auto`}>
                       {copy.signIn}
                     </Link>
                   </>
@@ -229,7 +229,7 @@ export function LandingExperience({
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 1, ease: EASE, delay: 0.1 }}
-              className="relative mx-auto aspect-square w-full max-w-[30rem]"
+              className="relative mx-auto aspect-square w-full max-w-[17rem] min-w-0 overflow-hidden sm:max-w-[24rem] lg:max-w-[30rem]"
             >
               <HeroSculpture3D />
             </motion.div>
@@ -251,7 +251,7 @@ export function LandingExperience({
               <motion.div
                 initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.35 }}
+                viewport={{ once: true, amount: "some" }}
                 transition={{ duration: 0.75, ease: EASE }}
                 className="max-w-xl text-white"
               >
@@ -268,14 +268,14 @@ export function LandingExperience({
           {/* 3. Interactive Editorial Slideshow (#how-it-works) */}
           <section
             id="how-it-works"
-            className="mx-auto w-full max-w-6xl px-5 py-20 lg:px-8 lg:py-28"
+            className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-5 sm:py-20 lg:px-8 lg:py-28"
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
           >
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
+              viewport={{ once: true, amount: "some" }}
               transition={{ duration: 0.7, ease: EASE }}
               className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6"
             >
@@ -344,7 +344,7 @@ export function LandingExperience({
                   </motion.div>
                 </AnimatePresence>
 
-                <div role="tablist" aria-label="Story slides" className="mt-8 flex items-center gap-2.5">
+                <div role="tablist" aria-label="Story slides" className="mt-6 flex items-center gap-1">
                   {STORY_SLIDES.map((s, idx) => (
                     <button
                       key={s.step}
@@ -356,10 +356,14 @@ export function LandingExperience({
                         vibrate("tap");
                         setSlide(idx);
                       }}
-                      className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
-                        slide === idx ? "w-10 bg-gold" : "w-3 bg-line-strong/40 hover:bg-line-strong"
-                      }`}
-                    />
+                      className="flex min-h-11 cursor-pointer items-center px-1"
+                    >
+                      <span
+                        className={`block h-1.5 rounded-full transition-all duration-300 ${
+                          slide === idx ? "w-10 bg-gold" : "w-3 bg-line-strong/40 hover:bg-line-strong"
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
               </div>
@@ -368,11 +372,11 @@ export function LandingExperience({
 
           {/* 4. Minimalist Five-Level Track (no cards, just clean typography & hairlines) */}
           <section id="levels" className="border-t border-line">
-            <div className="mx-auto w-full max-w-6xl px-5 py-20 lg:px-8 lg:py-28">
+            <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-5 sm:py-20 lg:px-8 lg:py-28">
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.3 }}
+                viewport={{ once: true, amount: "some" }}
                 transition={{ duration: 0.7, ease: EASE }}
                 className="max-w-xl"
               >
@@ -384,22 +388,23 @@ export function LandingExperience({
                 </h2>
               </motion.div>
 
-              <ol className="mt-12 divide-y divide-line border-y border-line">
+              <ol className="mt-10 divide-y divide-line border-y border-line sm:mt-12">
                 {LEVELS.map((lv, i) => (
                   <motion.li
                     key={lv.code}
                     initial={{ opacity: 0, y: 18 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.3 }}
+                    viewport={{ once: true, amount: "some" }}
                     transition={{ duration: 0.55, delay: i * 0.06, ease: EASE }}
-                    className="grid items-center gap-3 py-6 sm:grid-cols-[4rem_10rem_1fr_auto]"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-5 sm:grid sm:grid-cols-[4rem_10rem_1fr_auto] sm:items-center sm:gap-3 sm:py-6"
                   >
-                    <span className="font-display text-sm font-semibold text-muted">{lv.num}</span>
+                    <span className="hidden font-display text-sm font-semibold text-muted sm:inline">{lv.num}</span>
                     <span className="flex items-center gap-2.5 font-display text-xl font-bold tracking-tight">
-                      <span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: lv.dot }} />
+                      <span className="font-display text-sm font-semibold text-muted sm:hidden">{lv.num}</span>
+                      <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: lv.dot }} />
                       {lv.code}
                     </span>
-                    <span className="text-muted">{lv.line}</span>
+                    <span className="order-last w-full text-sm text-muted sm:order-none sm:w-auto sm:text-base">{lv.line}</span>
                     <span className="font-display text-xl font-bold text-accent tabular-nums">{lv.gift}</span>
                   </motion.li>
                 ))}
@@ -409,11 +414,11 @@ export function LandingExperience({
 
           {/* 5. Closing Band */}
           <section className="bg-navy text-white">
-            <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-8 px-5 py-20 md:flex-row md:items-center lg:px-8 lg:py-24">
+            <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-8 px-4 py-16 sm:px-5 sm:py-20 md:flex-row md:items-center lg:px-8 lg:py-24">
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.35 }}
+                viewport={{ once: true, amount: "some" }}
                 transition={{ duration: 0.7, ease: EASE }}
                 className="max-w-lg"
               >
@@ -424,18 +429,18 @@ export function LandingExperience({
                   Open your invitation link, verify your email, and step into GENESIS.
                 </p>
               </motion.div>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap">
                 <Link
                   href={member ? "/home" : "/register"}
                   data-haptic
-                  className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-gold px-8 font-semibold text-on-gold transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-gold-soft active:scale-[0.97]"
+                  className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-full bg-gold px-8 font-semibold text-on-gold transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-gold-soft active:scale-[0.97] sm:w-auto"
                 >
                   {member ? copy.dashboard : copy.create}
                 </Link>
                 <Link
                   href="/support"
                   data-haptic
-                  className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border border-white/30 px-7 font-semibold text-white transition-all duration-200 hover:bg-white/10 active:scale-[0.97]"
+                  className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-full border border-white/30 px-7 font-semibold text-white transition-all duration-200 hover:bg-white/10 active:scale-[0.97] sm:w-auto"
                 >
                   {copy.support}
                 </Link>
@@ -445,19 +450,19 @@ export function LandingExperience({
         </main>
 
         <footer className="border-t border-line bg-[var(--page)]">
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-muted lg:px-8">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-muted sm:px-5 sm:py-8 lg:px-8">
             <Logo size={26} />
-            <div className="flex flex-wrap gap-x-6 gap-y-2">
-              <Link href="/legal/terms" className="underline-offset-4 hover:text-fg hover:underline">
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              <Link href="/legal/terms" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline">
                 {copy.terms}
               </Link>
-              <Link href="/legal/privacy" className="underline-offset-4 hover:text-fg hover:underline">
+              <Link href="/legal/privacy" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline">
                 {copy.privacy}
               </Link>
-              <Link href="/legal/rules" className="underline-offset-4 hover:text-fg hover:underline">
+              <Link href="/legal/rules" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline">
                 {copy.rules}
               </Link>
-              <Link href="/support" className="underline-offset-4 hover:text-fg hover:underline">
+              <Link href="/support" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline">
                 {copy.support}
               </Link>
             </div>

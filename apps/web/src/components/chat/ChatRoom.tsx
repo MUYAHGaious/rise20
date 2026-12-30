@@ -198,7 +198,7 @@ export function ChatRoom({
                       <AvatarImage src={m.sender.avatar_url} initials={m.sender.initials} />
                     </span>
                   )}
-                  <div className={`max-w-[78%] px-4 py-2.5 ${mine ? "rounded-[1.25rem] rounded-br-md bg-navy text-white" : "rounded-[1.25rem] rounded-bl-md bg-ink"}`}>
+                  <div className={`max-w-[85%] px-4 py-2.5 sm:max-w-[78%] ${mine ? "rounded-[1.25rem] rounded-br-md bg-navy text-white" : "rounded-[1.25rem] rounded-bl-md bg-ink"}`}>
                     {mine ? <span className="sr-only">You</span> : <p className="text-sm font-semibold">{m.sender.display_name}</p>}
                     {m.state === "visible" ? (
                       <p className="break-words whitespace-pre-wrap">{m.body}</p>

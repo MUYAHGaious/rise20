@@ -86,7 +86,7 @@ export function HomeHighlightsSlideshow() {
         </motion.div>
       </AnimatePresence>
 
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-2 flex items-center gap-1">
         {SLIDES.map((s, i) => (
           <button
             key={s.eyebrow}
@@ -96,10 +96,14 @@ export function HomeHighlightsSlideshow() {
               vibrate("tap");
               setIndex(i);
             }}
-            className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
-              index === i ? "w-8 bg-gold" : "w-2.5 bg-white/30 hover:bg-white/55"
-            }`}
-          />
+            className="flex min-h-11 cursor-pointer items-center px-1"
+          >
+            <span
+              className={`block h-1.5 rounded-full transition-all duration-300 ${
+                index === i ? "w-8 bg-gold" : "w-2.5 bg-white/30 hover:bg-white/55"
+              }`}
+            />
+          </button>
         ))}
       </div>
     </section>

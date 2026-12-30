@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 export function PageHeader({ title, intro, action }: { title: string; intro?: ReactNode; action?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
+    <header className="mb-6 flex items-start justify-between gap-3 sm:items-end">
+      <div className="min-w-0 flex-1">
         <h1 className="font-display text-[1.75rem] leading-tight font-semibold tracking-tight text-fg sm:text-4xl">{title}</h1>
         {intro ? <p className="mt-1 max-w-prose text-muted">{intro}</p> : null}
       </div>

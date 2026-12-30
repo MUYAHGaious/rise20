@@ -75,8 +75,11 @@ export default async function BoardMapPage() {
 
       <section
         aria-label="The 15 seats"
-        className="mt-8 overflow-x-auto rounded-2xl border border-line bg-surface p-6"
+        className="mt-8 overflow-x-auto rounded-2xl border border-line bg-surface p-4 sm:p-6"
       >
+        <p className="mb-3 text-center text-xs font-medium text-accent sm:hidden">
+          Swipe sideways to see all 15 seats →
+        </p>
         <div className="grid min-w-[560px] grid-cols-[1fr_1fr_1fr_auto_1fr_1fr_1fr] items-center gap-x-2">
           {/* Left branch, outermost first (as on the live board) */}
           <Column seats={[8, 9, 10, 11]} role="Spark" />
@@ -101,9 +104,12 @@ export default async function BoardMapPage() {
         <h2 className="text-lg font-semibold text-fg">Current split rule</h2>
         <ul className="mt-3 space-y-2">
           {RULES.map((r) => (
-            <li key={r.from} className="flex items-baseline gap-2 text-sm">
+            <li
+              key={r.from}
+              className="flex flex-col gap-0.5 rounded-xl border border-line/70 bg-surface/60 px-3.5 py-3 text-sm sm:flex-row sm:items-baseline sm:gap-2 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
+            >
               <span className="font-semibold text-navy">{r.from}</span>
-              <span aria-hidden>→</span>
+              <span aria-hidden className="hidden sm:inline">→</span>
               <span className="text-muted">{r.to}</span>
             </li>
           ))}

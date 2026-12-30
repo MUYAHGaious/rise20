@@ -16,7 +16,7 @@ export function LocaleSwitch({ onDark = false }: { onDark?: boolean }) {
   }
 
   return (
-    <div role="group" aria-label={t("language")} className={`inline-flex h-11 items-center rounded-full p-1 ring-1 ${onDark ? "bg-white/10 ring-white/20" : "bg-surface ring-navy/10"}`}>
+    <div role="group" aria-label={t("language")} className={`inline-flex h-10 shrink-0 items-center rounded-full p-0.5 ring-1 sm:h-11 sm:p-1 ${onDark ? "bg-white/10 ring-white/20" : "bg-surface ring-navy/10"}`}>
       {LOCALES.map((locale) => {
         const on = locale === active;
         return (
@@ -26,7 +26,7 @@ export function LocaleSwitch({ onDark = false }: { onDark?: boolean }) {
             lang={locale}
             aria-pressed={on}
             onClick={() => choose(locale)}
-            className={`grid h-9 min-w-11 place-items-center rounded-full px-2 text-sm font-semibold uppercase ${
+            className={`grid h-9 min-w-9 place-items-center rounded-full px-2 text-xs font-semibold uppercase sm:min-w-11 sm:text-sm ${
               on ? (onDark ? "bg-white text-on-gold" : "bg-navy text-white") : onDark ? "text-white" : "text-muted hover:text-fg"
             }`}
           >

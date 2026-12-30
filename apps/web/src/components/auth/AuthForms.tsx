@@ -46,7 +46,7 @@ function Field({
             type="button"
             onClick={() => setShow((s) => !s)}
             aria-label={show ? "Hide password" : "Show password"}
-            className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-foreground"
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted hover:text-foreground"
           >
             {show ? (
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -167,7 +167,7 @@ export function SignInForm({ notice }: { notice?: string }) {
         error={errors.password}
         toggleable
         aside={
-          <Link href="/forgot-password" className="text-sm font-medium text-accent underline-offset-4 hover:underline">
+          <Link href="/forgot-password" className="inline-flex min-h-10 items-center text-sm font-medium text-accent underline-offset-4 hover:underline">
             Forgot password?
           </Link>
         }

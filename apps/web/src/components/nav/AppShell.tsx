@@ -181,18 +181,18 @@ export function AppShell({
 
       <div className="min-w-0 flex-1">
         {/* Phone: slim top bar with the wordmark and the member's avatar */}
-        <header className="flex items-center justify-between px-5 pt-4 lg:hidden">
+        <header className="flex items-center justify-between gap-2 px-4 pt-3.5 lg:hidden">
           <Link href={`${base}/home`} className="shrink-0">
-            <Logo size={34} />
+            <Logo size={30} />
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <LocaleSwitch />
             <ThemeToggle labels={themeLabels} />
-          <SignOutButton compact />
-          <Link href={`${base}/profile`} className="gold-card grid size-11 place-items-center overflow-hidden rounded-full text-sm font-bold shadow-none">
-            <AvatarImage src={member.avatarUrl} initials={member.initials} />
-            <span className="sr-only">, {t("profileOf", { name: member.name })}</span>
-          </Link>
+            <SignOutButton compact className="hidden sm:inline-flex" />
+            <Link href={`${base}/profile`} className="gold-card grid size-10 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold shadow-none sm:size-11">
+              <AvatarImage src={member.avatarUrl} initials={member.initials} />
+              <span className="sr-only">, {t("profileOf", { name: member.name })}</span>
+            </Link>
           </div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-xl px-5 pt-5 pb-32 md:max-w-3xl lg:max-w-5xl lg:px-10 lg:pt-10 lg:pb-12">
