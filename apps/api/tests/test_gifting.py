@@ -2178,3 +2178,133 @@ def test_auto_created_system_legend_is_editable_and_exempt_from_takeover(
             "/api/v1/auth/login", json={"identifier": new_email, "password": new_pass}
         )
         assert login.status_code == 200, login.text
+
+
+def test_ascend_first_gift_goes_to_system_then_legend_and_unlocks_summit_after_fifth_spark(
+    api: Api, db: Session
+) -> None:
+    from app.db.models import Gift, Notification
+
+    # 1 real Legend + 2 Guides + 4 Builders + 5 Sparks + 1 Admin
+    emails = _register_many(api, db, 13)
+    legend_email = emails[0]
+    admin_email = emails[12]
+    admin_id = user_id(db, admin_email)
+    legend_id = user_id(db, legend_email)
+    db.execute(update(User).where(User.id == admin_id).values(role="administrator"))
+    db.commit()
+
+    seat_map = {
+        1: legend_email,
+        2: emails[1],
+        3: emails[2],
+        4: emails[3],
+        5: emails[4],
+        6: emails[5],
+        7: emails[6],
+        8: emails[7],  # Spark #1 -> pays RISE 20 System
+        9: emails[8],  # Spark #2 -> pays real Legend (even while Gift #1 pending)
+        10: emails[9],  # Spark #3 -> pays real Legend
+        11: emails[10],  # Spark #4 -> pays real Legend
+        12: emails[11],  # Spark #5 -> pays real Legend (unlocks SUMMIT!)
+    }
+    ascend_id = make_board(db, seat_map, level_code="ASCEND")
+    # Mark all 5 Sparks pending so confirmation drives progression.
+    db.execute(
+        update(GroupPosition)
+        .where(
+            GroupPosition.group_id == ascend_id, GroupPosition.seat_index.in_((8, 9, 10, 11, 12))
+        )
+        .values(status="pending")
+    )
+    db.commit()
+
+    # Before Gift #1 is confirmed, Spark #1 sees RISE 20 System on Seat 1 and can view its card.
+    sign_in(api, {"email": emails[7], "password": PASSWORD})
+    view1 = api.client.get(f"/api/v1/groups/{ascend_id}").json()
+    assert view1["system_recipient"] is not None
+    assert view1["system_recipient"]["status"] == "open"
+    collector_id = view1["system_recipient"]["collector"]["member_id"]
+    assert view1["seats"][0]["occupant"]["member_id"] == collector_id
+    collector_card = api.client.get(f"/api/v1/members/{collector_id}/public-profile")
+    assert collector_card.status_code == 200, collector_card.text
+
+    # Spark #1 records Gift #1 -> routed to RISE 20 System, notifies active admins.
+    g1 = api.client.post("/api/v1/gifts", json={"group_id": str(ascend_id)})
+    assert g1.status_code == 201, g1.text
+    g1_id = g1.json()["id"]
+    assert g1.json()["recipient"]["member_id"] == collector_id
+    assert g1.json()["recipient"]["member_id"] != str(legend_id)
+
+    with Session(api.engine) as s:
+        admin_notes = list(
+            s.execute(
+                select(Notification).where(
+                    Notification.user_id == admin_id,
+                    Notification.event_type == "gift.pending",
+                    Notification.read_at.is_(None),
+                )
+            ).scalars()
+        )
+        assert any(n.params.get("gift_id") == g1_id for n in admin_notes)
+
+    # Spark #2 records Gift #2 while Gift #1 is STILL pending -> goes directly to the real Legend!
+    sign_in(api, {"email": emails[8], "password": PASSWORD})
+    view2 = api.client.get(f"/api/v1/groups/{ascend_id}").json()
+    assert view2["seats"][0]["occupant"]["member_id"] == str(legend_id)
+    g2 = api.client.post("/api/v1/gifts", json={"group_id": str(ascend_id)})
+    assert g2.status_code == 201, g2.text
+    g2_id = g2.json()["id"]
+    assert g2.json()["recipient"]["member_id"] == str(legend_id)
+
+    # Real Legend CANNOT confirm Gift #1 (neither via gift endpoint nor board seat endpoint).
+    sign_in(api, {"email": legend_email, "password": PASSWORD})
+    assert api.client.post(f"/api/v1/gifts/{g1_id}/confirm").status_code == 403
+    assert api.client.post(f"/api/v1/groups/{ascend_id}/seats/8/confirm").status_code == 403
+
+    # Admin confirms Gift #1 -> RISE 20 System disappears and Seat 1 shows the real Legend.
+    sign_in(api, {"email": admin_email, "password": PASSWORD})
+    c1 = api.client.post(f"/api/v1/gifts/{g1_id}/confirm")
+    assert c1.status_code == 200, c1.text
+    assert seat_status(db, ascend_id, 8) == "confirmed"
+
+    sign_in(api, {"email": emails[7], "password": PASSWORD})
+    after_view = api.client.get(f"/api/v1/groups/{ascend_id}").json()
+    assert after_view["system_recipient"] is None
+    assert after_view["seats"][0]["occupant"]["member_id"] == str(legend_id)
+
+    # Sparks #3, #4, #5 record gifts -> all routed to the real Legend.
+    legend_gift_ids = [g2_id]
+    for sp_email in (emails[9], emails[10], emails[11]):
+        sign_in(api, {"email": sp_email, "password": PASSWORD})
+        gx = api.client.post("/api/v1/gifts", json={"group_id": str(ascend_id)})
+        assert gx.status_code == 201, gx.text
+        assert gx.json()["recipient"]["member_id"] == str(legend_id)
+        legend_gift_ids.append(gx.json()["id"])
+
+    # Confirming the first 3 Legend gifts (4 total Sparks) does NOT unlock SUMMIT yet.
+    sign_in(api, {"email": legend_email, "password": PASSWORD})
+    for gid in legend_gift_ids[:3]:
+        assert api.client.post(f"/api/v1/gifts/{gid}/confirm").status_code == 200
+    assert api.client.get("/api/v1/board-upgrades/pending").json() == {"offer": None}
+
+    # Confirming the 4th Legend gift (5th total Spark) unlocks SUMMIT with a 24h countdown!
+    assert api.client.post(f"/api/v1/gifts/{legend_gift_ids[3]}/confirm").status_code == 200
+    offer = api.client.get("/api/v1/board-upgrades/pending").json()["offer"]
+    assert offer is not None
+    assert offer["target_board"]["level"]["code"] == "SUMMIT"
+    assert offer["expires_at"] is not None
+
+    with Session(api.engine) as s:
+        confirmed_to_system = (
+            s.execute(
+                select(Gift).where(
+                    Gift.group_id == ascend_id,
+                    Gift.recipient_user_id == uuid.UUID(collector_id),
+                    Gift.status == "confirmed",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(confirmed_to_system) == 1

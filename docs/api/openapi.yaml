@@ -5809,6 +5809,11 @@ components:
             type: integer
           - type: 'null'
           title: My Seat Index
+        system_recipient:
+          anyOf:
+          - $ref: '#/components/schemas/SystemRecipientOut'
+          - type: 'null'
+          default: null
       required:
       - group
       - seats
@@ -8586,6 +8591,29 @@ components:
       required:
       - status
       title: SupportUpdate
+      type: object
+    SystemRecipientOut:
+      description: 'RISE 20 System account holding Gift #1 on a Level 3 (ASCEND) board.'
+      properties:
+        collector:
+          $ref: '#/components/schemas/MemberRef'
+        status:
+          enum:
+          - open
+          - pending
+          title: Status
+          type: string
+        giver_member_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Giver Member Id
+      required:
+      - collector
+      - status
+      title: SystemRecipientOut
       type: object
     UpdateNotificationPreferences:
       additionalProperties: false

@@ -637,6 +637,37 @@ def _confirm_seat_on_group(
         raise ApiError(404, "That seat is open, there is nobody to confirm.")
     if position.status == "confirmed":
         raise ApiError(409, "That seat is already confirmed.")
+
+    # Guard Level 3 first gift: if this Spark's pending gift goes to RISE 20 System,
+    # only the collector account or an administrator may confirm it.
+    legend_pos_check = db.execute(
+        select(GroupPosition).where(
+            GroupPosition.group_id == group.id, GroupPosition.seat_index == 1
+        )
+    ).scalar_one_or_none()
+    pending_gift = db.execute(
+        select(Gift).where(
+            Gift.group_id == group.id,
+            Gift.giver_user_id == position.user_id,
+            Gift.status == "pending",
+        )
+    ).scalar_one_or_none()
+    if (
+        pending_gift is not None
+        and legend_pos_check is not None
+        and legend_pos_check.user_id is not None
+        and pending_gift.recipient_user_id != legend_pos_check.user_id
+    ):
+        allowed_system_confirmer = pending_gift.recipient_user_id == current.user.id or (
+            current.user.role in ("administrator", "super_administrator")
+            and is_managed_system_account(db, pending_gift.recipient_user_id)
+        )
+        if not allowed_system_confirmer:
+            raise ApiError(
+                403,
+                "The first Level 3 gift goes to the RISE 20 System and must be confirmed by RISE 20.",
+            )
+
     confirm_seat_and_sync_gift(db, group=group, position=position, actor=current.user.id)
     db.commit()
     if is_legend:

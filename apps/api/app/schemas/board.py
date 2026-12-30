@@ -82,10 +82,19 @@ class MyBoardList(ResponseModel):
     items: list[MyBoardSummary]
 
 
+class SystemRecipientOut(ResponseModel):
+    """RISE 20 System account holding Gift #1 on a Level 3 (ASCEND) board."""
+
+    collector: MemberRef
+    status: Literal["open", "pending"]
+    giver_member_id: uuid.UUID | None = None
+
+
 class BoardView(ResponseModel):
     group: GroupRef
     seats: list[SeatView] = Field(min_length=15, max_length=15)
     my_seat_index: int | None = Field(ge=1, le=15)
+    system_recipient: SystemRecipientOut | None = None
 
 
 class PublicSeatView(ResponseModel):

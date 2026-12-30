@@ -34,6 +34,7 @@ from app.schemas.board import (
     PublicSeatView,
     SeatReview,
     SeatView,
+    SystemRecipientOut,
 )
 from app.schemas.common import MemberRef
 from app.security.crypto import decrypt
@@ -188,6 +189,12 @@ def seat_label(index: int, occupant: User | None, status: str, review: SeatRevie
 
 
 def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
+    from app.modules.board.gifting import (
+        board_platform_first_gift_state,
+        get_or_create_platform_collector,
+        get_platform_collector_id,
+    )
+
     positions = list(
         db.execute(
             select(GroupPosition)
@@ -198,14 +205,40 @@ def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
     users = users_by_id(db, {p.user_id for p in positions if p.user_id})
     reviews = _latest_reviews(db, group.id)
     types = {t.id: t for t in db.execute(select(ReviewType)).scalars()}
+
+    needs_platform, platform_confirmed, active_platform = board_platform_first_gift_state(db, group)
+    system_recipient: SystemRecipientOut | None = None
+    swap_seat1_to: MemberRef | None = None
+    legend_pos = next((p for p in positions if p.seat_index == 1), None)
+    real_legend_id = legend_pos.user_id if legend_pos is not None else None
+    if needs_platform and not platform_confirmed:
+        had_collector = get_platform_collector_id(db) is not None
+        collector = get_or_create_platform_collector(db)
+        if not had_collector:
+            db.commit()
+        collector_ref = member_ref(collector)
+        system_recipient = SystemRecipientOut(
+            collector=collector_ref,
+            status="pending" if active_platform is not None else "open",
+            giver_member_id=active_platform.giver_user_id if active_platform is not None else None,
+        )
+        should_swap = viewer.id != real_legend_id and (
+            active_platform is None or active_platform.giver_user_id == viewer.id
+        )
+        if should_swap:
+            swap_seat1_to = collector_ref
+
     seats: list[SeatView] = []
     mine: int | None = None
     for p in positions:
         s = seat(p.seat_index)
         occupant = users.get(p.user_id) if p.user_id else None
         review = None
-        if occupant is not None:
-            ref: MemberRef | None = member_ref(occupant)
+        if p.seat_index == 1 and swap_seat1_to is not None:
+            ref: MemberRef | None = swap_seat1_to
+            status = "confirmed"
+        elif occupant is not None:
+            ref = member_ref(occupant)
             status = p.status
             if occupant.id in reviews:
                 r = reviews[occupant.id]
@@ -229,7 +262,12 @@ def board_view(db: Session, group: CommunityGroup, viewer: User) -> BoardView:
                 accessible_label=seat_label_for_ref(p.seat_index, ref, status, review),
             )
         )
-    return BoardView(group=group_ref(db, group), seats=seats, my_seat_index=mine)
+    return BoardView(
+        group=group_ref(db, group),
+        seats=seats,
+        my_seat_index=mine,
+        system_recipient=system_recipient,
+    )
 
 
 def public_board(db: Session, group: CommunityGroup) -> PublicBoardView:
@@ -324,6 +362,22 @@ def member_card(db: Session, viewer: User, target_id: uuid.UUID) -> MemberCard:
     allowed = itself or same_group or viewer.role in STAFF or privacy.directory_listed
     if not allowed:
         allowed = any(can_view_group(db, viewer, p.group_id) for p in target_seats)
+    if not allowed:
+        from app.modules.board.gifting import (
+            board_platform_first_gift_state,
+            get_platform_collector_id,
+        )
+
+        if target.id == get_platform_collector_id(db):
+            for vs in viewer_seats:
+                vg = db.get(CommunityGroup, vs.group_id)
+                if vg is None or vg.status != "active":
+                    continue
+                needs, confirmed, _active = board_platform_first_gift_state(db, vg)
+                if needs and not confirmed:
+                    allowed = True
+                    legend_link = True
+                    break
     if not allowed:
         raise ApiError(404, "That member wasn't found.")
 

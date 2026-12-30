@@ -194,13 +194,190 @@ def _legend_of(db: Session, group_id: uuid.UUID) -> GroupPosition | None:
     ).scalar_one_or_none()
 
 
+def platform_first_gift_levels(db: Session) -> set[str]:
+    """Level codes where Gift #1 on a real-Legend board goes to RISE 20 System."""
+    row = db.get(AppConfig, "gifting.platform_first_gift_levels")
+    raw = row.value if row is not None else None
+    if isinstance(raw, list):
+        return {str(code).upper() for code in cast(list[object], raw)}
+    return {"ASCEND"}
+
+
+def get_platform_collector_id(db: Session) -> uuid.UUID | None:
+    """Return the configured RISE 20 System collector user ID without creating it."""
+    row = db.get(AppConfig, "gifting.system_collector_user_id")
+    raw = row.value if row is not None else None
+    if isinstance(raw, str):
+        try:
+            return uuid.UUID(raw)
+        except ValueError:
+            return None
+    return None
+
+
+def get_or_create_platform_collector(db: Session) -> User:
+    """Return the single RISE 20 System collector account, creating it once if missing."""
+    existing_id = get_platform_collector_id(db)
+    if existing_id is not None:
+        existing = db.get(User, existing_id)
+        if existing is not None and existing.account_status == "active":
+            return existing
+
+    ascend_level = db.execute(
+        select(CommunityLevel).where(CommunityLevel.code == "ASCEND")
+    ).scalar_one_or_none()
+    username = "rise20_system"
+    email = "system.collector@rise-20.com"
+    if (
+        db.execute(
+            select(User.id)
+            .where(or_(func.lower(User.username) == username, func.lower(User.email) == email))
+            .limit(1)
+        ).first()
+        is not None
+    ):
+        tag = secrets.token_hex(3)
+        username = f"rise20_system_{tag}"
+        email = f"system.collector.{tag}@rise-20.com"
+
+    user = User(
+        username=username,
+        display_name="RISE 20 System",
+        email=email,
+        country="CM",
+        password_hash=hash_password(secrets.token_urlsafe(24)),
+        role="member",
+        account_status="active",
+        email_verified_at=now(),
+        current_level_id=ascend_level.id if ascend_level is not None else None,
+    )
+    db.add(user)
+    db.flush()
+    db.add(ProfilePrivacy(user_id=user.id))
+
+    cfg = db.get(AppConfig, "gifting.system_collector_user_id")
+    if cfg is None:
+        db.add(AppConfig(key="gifting.system_collector_user_id", value=str(user.id)))
+    else:
+        cfg.value = str(user.id)
+
+    audit.record(
+        db,
+        actor=None,
+        action="member.create",
+        target_type="user",
+        target_id=user.id,
+        reason="Auto-created RISE 20 Level 3 system collector account",
+        metadata={"platform_collector": True},
+    )
+    admin_ids = list(
+        db.execute(
+            select(User.id).where(
+                User.role.in_(("administrator", "super_administrator")),
+                User.account_status == "active",
+            )
+        ).scalars()
+    )
+    for admin_id in admin_ids:
+        notify(
+            db,
+            admin_id,
+            "admin.system_legend_created",
+            email=False,
+            board="Level 3 (ASCEND) System Collector",
+            level="ASCEND",
+            member_name=user.display_name,
+            member_id=str(user.id),
+            group_id="",
+        )
+    db.flush()
+    return user
+
+
+def board_needs_platform_first_gift(db: Session, group: CommunityGroup) -> bool:
+    """True on configured levels (default ASCEND) when Seat 1 holds a real member."""
+    level = db.get(CommunityLevel, group.level_id)
+    if level is None or level.code not in platform_first_gift_levels(db):
+        return False
+    legend = _legend_of(db, group.id)
+    if legend is None or legend.user_id is None:
+        return False
+    return not is_managed_system_account(db, legend.user_id)
+
+
+def board_platform_first_gift_state(
+    db: Session, group: CommunityGroup
+) -> tuple[bool, bool, Gift | None]:
+    """Return `(needs_platform_gift, platform_gift_confirmed, active_platform_gift)`."""
+    if not board_needs_platform_first_gift(db, group):
+        return (False, False, None)
+    legend = _legend_of(db, group.id)
+    assert legend is not None
+    assert legend.user_id is not None
+    confirmed = (
+        db.execute(
+            select(Gift.id)
+            .where(
+                Gift.group_id == group.id,
+                Gift.recipient_user_id != legend.user_id,
+                Gift.status == "confirmed",
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
+    if confirmed:
+        return (True, True, None)
+    active = db.execute(
+        select(Gift)
+        .where(
+            Gift.group_id == group.id,
+            Gift.recipient_user_id != legend.user_id,
+            Gift.status.in_(("pending", "disputed")),
+        )
+        .order_by(Gift.created_at)
+        .limit(1)
+    ).scalar_one_or_none()
+    return (True, False, active)
+
+
+def _notify_active_admins_gift(
+    db: Session,
+    *,
+    group: CommunityGroup,
+    giver: User,
+    gift: Gift,
+    exclude: set[uuid.UUID],
+) -> None:
+    admin_ids = list(
+        db.execute(
+            select(User.id).where(
+                User.role.in_(("administrator", "super_administrator")),
+                User.account_status == "active",
+            )
+        ).scalars()
+    )
+    for admin_id in admin_ids:
+        if admin_id in exclude:
+            continue
+        notify(
+            db,
+            admin_id,
+            "gift.pending",
+            board=group.name,
+            giver=giver.display_name,
+            group_id=str(group.id),
+            gift_id=str(gift.id),
+        )
+
+
 def create_gift(
     db: Session, *, group_id: uuid.UUID, giver_user_id: uuid.UUID, actor: uuid.UUID
 ) -> Gift:
-    """Record a Spark's gift to the Legend of their board.
+    """Record a Spark's gift to the Legend (or RISE 20 System for Gift #1 on Level 3).
 
-    The giver must be a Spark on this board and the recipient the Legend. A Spark
-    has one open gift per board; creating a second is refused.
+    The giver must be a Spark on this board. A Spark has one open gift per board;
+    creating a second is refused.
     """
     group = group_or_404(db, group_id)
     level = db.get(CommunityLevel, group.level_id)
@@ -227,11 +404,20 @@ def create_gift(
     ).scalar_one_or_none()
     if existing is not None:
         raise ApiError(409, "This Spark already has a gift on this board.")
+
+    needs_platform, platform_confirmed, active_platform = board_platform_first_gift_state(db, group)
+    is_platform_gift = needs_platform and not platform_confirmed and active_platform is None
+    if is_platform_gift:
+        collector = get_or_create_platform_collector(db)
+        recipient_id = collector.id
+    else:
+        recipient_id = legend.user_id
+
     amount = entry_amount(db, level.code)
     gift = Gift(
         group_id=group_id,
         giver_user_id=giver_user_id,
-        recipient_user_id=legend.user_id,
+        recipient_user_id=recipient_id,
         amount=amount,
         status="pending",
     )
@@ -243,36 +429,46 @@ def create_gift(
         action="gift.create",
         target_type="gift",
         target_id=gift.id,
-        reason="Spark records a gift to the Legend",
-        metadata={"group": str(group_id), "amount": amount},
+        reason="Spark records first gift to RISE 20 System"
+        if is_platform_gift
+        else "Spark records a gift to the Legend",
+        metadata={"group": str(group_id), "amount": amount, "platform_gift": is_platform_gift},
     )
     notify(
         db,
-        legend.user_id,
+        recipient_id,
         "gift.pending",
         board=group.name,
         giver=giver.display_name,
         group_id=str(group_id),
         gift_id=str(gift.id),
     )
+    if is_platform_gift:
+        _notify_active_admins_gift(
+            db,
+            group=group,
+            giver=giver,
+            gift=gift,
+            exclude={giver_user_id, recipient_id},
+        )
     return gift
 
 
 def _mark_gift_notifications_read(
     db: Session,
     group_id: uuid.UUID,
-    recipient_id: uuid.UUID,
+    recipient_id: uuid.UUID | None,
     *,
     gift_id: uuid.UUID | None = None,
 ) -> None:
-    """Mark unread gift.pending notifications for this board/recipient as read."""
-    for note in db.execute(
-        select(Notification).where(
-            Notification.user_id == recipient_id,
-            Notification.event_type == "gift.pending",
-            Notification.read_at.is_(None),
-        )
-    ).scalars():
+    """Mark unread gift.pending notifications for this gift/board as read."""
+    stmt = select(Notification).where(
+        Notification.event_type == "gift.pending",
+        Notification.read_at.is_(None),
+    )
+    if recipient_id is not None:
+        stmt = stmt.where(Notification.user_id == recipient_id)
+    for note in db.execute(stmt).scalars():
         if gift_id is not None:
             note_gift_id = note.params.get("gift_id")
             if note_gift_id == str(gift_id) or (
@@ -284,7 +480,7 @@ def _mark_gift_notifications_read(
 
 
 def remind_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
-    """Re-alert the board's Legend that a pending gift has been sent."""
+    """Re-alert the recipient (and admins for RISE 20 System gifts) that a gift was sent."""
     gift = _gift_or_404(db, gift_id)
     if gift.giver_user_id != actor:
         raise ApiError(403, "Only the Spark who sent this gift can alert the Legend.")
@@ -292,7 +488,15 @@ def remind_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
         raise ApiError(409, "Only a pending gift can alert the Legend.")
     group = db.get(CommunityGroup, gift.group_id)
     giver = db.get(User, actor)
-    _mark_gift_notifications_read(db, gift.group_id, gift.recipient_user_id, gift_id=gift.id)
+    is_platform_gift = is_managed_system_account(
+        db, gift.recipient_user_id
+    ) and gift.recipient_user_id == get_platform_collector_id(db)
+    _mark_gift_notifications_read(
+        db,
+        gift.group_id,
+        None if is_platform_gift else gift.recipient_user_id,
+        gift_id=gift.id,
+    )
     notify(
         db,
         gift.recipient_user_id,
@@ -302,6 +506,14 @@ def remind_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
         group_id=str(gift.group_id),
         gift_id=str(gift.id),
     )
+    if is_platform_gift and group is not None and giver is not None:
+        _notify_active_admins_gift(
+            db,
+            group=group,
+            giver=giver,
+            gift=gift,
+            exclude={actor, gift.recipient_user_id},
+        )
     audit.record(
         db,
         actor=actor,
@@ -570,7 +782,7 @@ def confirm_gift(db: Session, gift_id: uuid.UUID, actor: uuid.UUID) -> Gift:
     )
     group = db.get(CommunityGroup, gift.group_id)
     notify(db, gift.giver_user_id, "gift.confirmed", board=group.name if group else "")
-    _mark_gift_notifications_read(db, gift.group_id, gift.recipient_user_id, gift_id=gift.id)
+    _mark_gift_notifications_read(db, gift.group_id, None, gift_id=gift.id)
     # The gift is the Spark's welcome step: confirming it confirms their seat,
     # which may slide them inward (IGNITE+), advance their upline, and split the board.
     giver_position = db.execute(
@@ -662,9 +874,7 @@ def confirm_seat_and_sync_gift(
             metadata={"amount": pending_gift.amount},
         )
         notify(db, member_id, "gift.confirmed", board=group.name)
-        _mark_gift_notifications_read(
-            db, group.id, pending_gift.recipient_user_id, gift_id=pending_gift.id
-        )
+        _mark_gift_notifications_read(db, group.id, None, gift_id=pending_gift.id)
     db.flush()
     _maybe_promote_spark_inward(db, group.id, member_id, actor=actor)
     maybe_advance_upline(db, member_id, actor=actor)
@@ -1248,6 +1458,22 @@ def _confirmed_spark_count(db: Session, group: CommunityGroup, legend_user_id: u
             Gift.status == "confirmed",
         )
     ).scalar_one()
+    if board_needs_platform_first_gift(db, group):
+        platform_confirmed = (
+            db.execute(
+                select(Gift.id)
+                .where(
+                    Gift.group_id == group.id,
+                    Gift.recipient_user_id != legend_user_id,
+                    Gift.status == "confirmed",
+                )
+                .limit(1)
+            ).first()
+            is not None
+        )
+        if not platform_confirmed:
+            return 0
+        return max(max(0, spark_count - 1), gift_count)
     return max(spark_count, gift_count)
 
 

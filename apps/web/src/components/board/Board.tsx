@@ -157,6 +157,35 @@ export function Board({ board, cards, gifts = [], chatHref, announcement = null,
 
       {/* The wheel: Legend in the middle, one branch on each side. Always landscape;
           on a portrait phone the stage is turned sideways by CSS (.board-stage). */}
+      {board.system_recipient ? (
+        <div
+          role="note"
+          className="board-chrome rounded-2xl border border-gold/60 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-fg"
+        >
+          {board.my_seat_index === 1 ? (
+            <>
+              <strong className="font-semibold">Level 3 first gift:</strong> The 1st Spark gift on
+              this board goes to <span className="font-semibold">{board.system_recipient.collector.display_name}</span>.
+              Once RISE 20 confirms it, the system disappears and the remaining 7 gifts come
+              directly to you (your 4-gift SUMMIT unlock countdown starts after that).
+            </>
+          ) : board.system_recipient.status === "open" ||
+            board.system_recipient.giver_member_id === mine?.occupant?.member_id ? (
+            <>
+              <strong className="font-semibold">Level 3 first gift:</strong> Tap Seat 1 (
+              <span className="font-semibold">{board.system_recipient.collector.display_name}</span>
+              ) to view contact details and send the 1st gift. Once RISE 20 confirms it, the board
+              switches to the Legend for the remaining 7 gifts.
+            </>
+          ) : (
+            <>
+              <strong className="font-semibold">Level 3 first gift</strong> is being handled with{" "}
+              <span className="font-semibold">{board.system_recipient.collector.display_name}</span>.
+              Your gift goes directly to the Legend on Seat 1.
+            </>
+          )}
+        </div>
+      ) : null}
       <div className="board-stage board-level-surface min-w-0 rounded-2xl border p-4 sm:p-6">
         <div role="status" className={announcement ? "toast-in mx-auto mb-3 flex w-fit items-center gap-3 rounded-full bg-navy py-1.5 pr-5 pl-2 text-sm font-medium text-white" : "sr-only"}>
           {announcement ? <LottiePlayer name="medal" className="size-10 shrink-0" /> : null}

@@ -13,13 +13,14 @@ const ROLE: Record<string, string> = { legend: "Legend", guide: "Guide", builder
 export default async function AdminBoardPage(props: PageProps<"/admin/boards/[id]">) {
   const { id } = await props.params;
   const { api } = await requireAdmin();
-  const [{ data: g }, { data: positions }, { data: members }] = await Promise.all([
+  const [{ data: g }, { data: boardData }, { data: members }] = await Promise.all([
     api.GET("/api/v1/admin/groups/{group_id}", { params: { path: { group_id: id } } }),
-    api.GET("/api/v1/groups/{group_id}/positions", { params: { path: { group_id: id } } }),
+    api.GET("/api/v1/groups/{group_id}", { params: { path: { group_id: id } } }),
     api.GET("/api/v1/admin/members", { params: { query: { status: "active", limit: 100 } } }),
   ]);
   if (!g) notFound();
-  const seats = positions?.items ?? [];
+  const seats = boardData?.seats ?? [];
+  const systemRecipient = boardData?.system_recipient ?? null;
   const seat1 = seats.find((s) => s.index === 1) ?? null;
   const currentLegend = seat1?.occupant ?? null;
   const unseated = (members?.items ?? []).filter((m) => !m.group);
@@ -33,6 +34,21 @@ export default async function AdminBoardPage(props: PageProps<"/admin/boards/[id
       </Link>
       <AdminHeader title={g.name} intro={`${g.level.display_name} level · ${g.seats_filled} of 15 seats filled`} action={<Pill tone={g.status === "active" ? "good" : "warn"}>{g.status}</Pill>} />
       <div className="grid gap-4 lg:grid-cols-2">
+        {systemRecipient ? (
+          <Panel title="Level 3 first gift collector" className="lg:col-span-2">
+            <p className="text-sm text-muted">
+              Gift #1 on this {g.level.display_name} board is routed to{" "}
+              <span className="font-semibold text-fg">{systemRecipient.collector.display_name}</span>{" "}
+              ({systemRecipient.status === "pending" ? "reserved — awaiting confirmation" : "waiting for the 1st Spark"}).{" "}
+              <Link
+                href={`/admin/members/${systemRecipient.collector.member_id}`}
+                className="font-semibold text-accent underline-offset-4 hover:underline"
+              >
+                Edit RISE 20 System contact details →
+              </Link>
+            </p>
+          </Panel>
+        ) : null}
         <Panel title="Seat or replace Legend (Seat 1)" className="lg:col-span-2">
           <p className="mb-4 text-sm text-muted">
             {currentLegend ? (

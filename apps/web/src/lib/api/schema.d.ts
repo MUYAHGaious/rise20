@@ -2776,6 +2776,8 @@ export interface components {
             seats: components["schemas"]["SeatView"][];
             /** My Seat Index */
             my_seat_index: number | null;
+            /** @default null */
+            system_recipient?: components["schemas"]["SystemRecipientOut"] | null;
         };
         /** @enum {string} */
         Branch: "centre" | "left" | "right";
@@ -4326,6 +4328,23 @@ export interface components {
              * @default null
              */
             resolution_note?: string | null;
+        };
+        /**
+         * SystemRecipientOut
+         * @description RISE 20 System account holding Gift #1 on a Level 3 (ASCEND) board.
+         */
+        SystemRecipientOut: {
+            collector: components["schemas"]["MemberRef"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "pending";
+            /**
+             * Giver Member Id
+             * @default null
+             */
+            giver_member_id?: string | null;
         };
         /** UpdateNotificationPreferences */
         UpdateNotificationPreferences: {
