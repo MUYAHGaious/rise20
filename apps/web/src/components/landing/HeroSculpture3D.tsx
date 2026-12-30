@@ -38,7 +38,7 @@ export function HeroSculpture3D({ className = "" }: { className?: string }) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-    camera.position.set(0, 0.3, 6.2);
+    camera.position.set(0, 0.35, 8.2);
 
     // Studio lighting: warm key light, deep obsidian rim, subtle gold bounce.
     scene.add(new THREE.AmbientLight(0xf6efe0, 0.75));
